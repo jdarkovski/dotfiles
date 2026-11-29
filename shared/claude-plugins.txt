@@ -24,6 +24,7 @@ impeccable@impeccable
 godot-prompter@skillsmith
 humanizer@humanizer
 godot@dotfiles
+repo@dotfiles
 
 # language servers, which mason (neovim) and rustup install
 typescript-lsp@claude-plugins-official

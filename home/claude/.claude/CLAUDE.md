@@ -12,6 +12,15 @@
 - Conventional commits: `feat(scope): …`, `fix: …`, `docs: …`, `test: …`, `refactor: …`,
   `chore: …`.
 
+## Repositories
+
+- New repositories go through `/repo:new`, and existing ones are brought in with `/repo:adopt`
+  (the `repo` plugin).
+- In a repository with a `.github/repo.conf`, every change follows `/repo:work`, and releases
+  `/repo:release`.
+- Never put a Claude session link in a commit, a pull request, an issue or a release: no
+  `Claude-Session:` trailer and no `claude.ai/code/session` URL. `Co-Authored-By` is fine.
+
 ## GodotPrompter
 
 - Before implementing any Godot system, invoke the matching `godot-prompter:*` skill: `godot-grill`

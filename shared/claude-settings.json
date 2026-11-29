@@ -82,5 +82,8 @@
     "type": "command",
     "command": "~/.claude/statusline.sh",
     "padding": 0
+  },
+  "attribution": {
+    "sessionUrl": false
   }
 }

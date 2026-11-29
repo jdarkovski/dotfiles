@@ -68,9 +68,9 @@ These stay, so remove them yourself if you want them gone:
     /usr/local/lib/pam/pam_reattach.so, which it names: remove sudo_local first) and the firewall
   - app data: Neovim's plugins, Claude Code's plugins and MCP servers (claude mcp remove takes
     blender_official away, as its launcher goes with the links, and claude plugin marketplace remove
-    dotfiles takes the godot plugin, which Claude reads from this repo), Claude's skill packs in
-    ~/.local/share/claude-skills and their links in ~/.claude/skills, Blender's MCP add-ons and its
-    online access, VSCodium's extensions
+    dotfiles takes the godot and repo plugins, which Claude reads from this repo), Claude's skill
+    packs in ~/.local/share/claude-skills and their links in ~/.claude/skills, Blender's MCP add-ons
+    and its online access, VSCodium's extensions
   - LM Studio's models and engines in ~/.lmstudio
   - the Unity CLI in ~/.unity (unity self-uninstall removes it), and Unity's editors and settings
   - your git identity in ~/.config/git/local and your SSH key

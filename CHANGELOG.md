@@ -95,6 +95,22 @@ All notable changes to this project are documented here. The format is based on
   compiled, a boot of the main scene and the GUT or gdUnit4 tests, with style reported.
 - Godot reloads scripts changed on disk, by Claude say, without asking.
 - The global `CLAUDE.md` has a GodotPrompter section.
+- These dotfiles' second Claude Code plugin, `repo`, in `claude/repo`, for professional repositories:
+  - `/repo:new` sets a new repository up in `~/projects/<name>`: the stack's own start (Rust, Python,
+    Node, Go, Godot or shell); a kit of git hooks and `tools/repo` that hold its rules; `tools/check`;
+    the documents (README, CONTRIBUTING, CHANGELOG, CLAUDE.md, AGENTS.md, and for a public
+    repository a code of conduct, security and support policies, issue forms, CODEOWNERS, Dependabot
+    and CI); a first commit; and, after one yes, the GitHub repository and its settings.
+  - `/repo:adopt` brings an existing repository in without overriding its own conventions, and
+    later updates its kit.
+  - `/repo:work` is the everyday flow: a `type/short-name` branch, conventional commits, a
+    hand-written changelog entry, `tools/check`, a pull request, one fresh reviewer, then the squash
+    merge. `/repo:release` takes the next semver version from the commits and cuts the release.
+  - A guard before each of Claude's shell commands blocks a session link in a commit or a pull
+    request anywhere; in a repository with the kit, it also blocks skipping the hooks, commits and
+    pushes in a clone that isn't set up for the rules (`repo-kit setup` sets up a fresh one), commits
+    and pushes on a feature-branch mainline, and pull request titles that aren't conventional.
+- The global `CLAUDE.md` has a Repositories section.
 
 - macOS support, for Apple Silicon Macs on macOS 27: `dot install`, `dot update` and `dot uninstall`
   work there as on Fedora, from a `macos/` folder beside `fedora/`. Homebrew is installed if it's
@@ -167,6 +183,8 @@ All notable changes to this project are documented here. The format is based on
 
 - The prompt names the computer on every machine, in a pill before the folder, and no longer only
   over SSH.
+- Claude's commits and pull requests carry no claude.ai session link (`attribution.sessionUrl` is
+  off); `Co-Authored-By` stays.
 - Claude Code asks before `rm -rf` however its flags are written (`-rf`, `-fr`, `-Rf`, `-fR`), and
   still before force-pushing or deleting a GitHub repo, and before the Unity CLI uninstalls an
   Editor or itself (`unity u` included), installs an Editor or modules (`unity i` and `unity im`
