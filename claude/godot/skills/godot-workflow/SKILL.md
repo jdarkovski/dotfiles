@@ -25,10 +25,11 @@ and this plugin: GDScript code intelligence, a hook after every edit, and the co
 
 ## Setting a project up
 
-`godot-project <path>` sets up the project at path, or here; given an empty or missing folder, it
-makes a new project there first (`--name`, `--renderer forward_plus|mobile|gl_compatibility`). It adds
-git, Godot's ignores, the MCP toolkit's plugin (turned on) and a starter `CLAUDE.md`. Run it in an
-existing project too, before working in it. `godot-toolkit` alone updates the toolkit's plugin.
+`godot-project <path>` sets up the project at path, or here; given an empty or missing folder (or
+one holding only a new repository's `.git`), it makes a new project there first (`--name`,
+`--renderer forward_plus|mobile|gl_compatibility`). It adds git, Godot's ignores, the MCP toolkit's
+plugin (turned on) and a starter `CLAUDE.md`. Run it in an existing project too, before working in
+it. `godot-toolkit` alone updates the toolkit's plugin.
 
 Start Claude in the project's folder (or the folder holding it as `./game`): the language server, the
 MCP server and the commands all find the project from there.

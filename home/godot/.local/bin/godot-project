@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # godot-project [--name NAME] [--renderer forward_plus|mobile|gl_compatibility] [path]: sets a godot project
 # up for claude: the project at path or here (this folder, a parent, or ./game), or a new one at path when
-# it's an empty or missing folder. it adds git (when the project isn't in a repo already), godot's
+# it's an empty or missing folder (or holds only the .git of a repository just made there). it adds git (when the project isn't in a repo already), godot's
 # .gitignore, .gitattributes and .editorconfig where they're missing, the godot mcp toolkit's editor plugin,
 # turned on, and a starter CLAUDE.md where there's neither one nor an AGENTS.md
 set -euo pipefail
@@ -18,8 +18,8 @@ usage() {
 usage: godot-project [--name NAME] [--renderer forward_plus|mobile|gl_compatibility] [path]
 
 Sets up the Godot project at path, or here (this folder, a parent, or ./game). Given an empty or
-missing folder, it makes a new project there first, named NAME (default: the folder's name), on the
-renderer given (default: forward_plus).
+missing folder (a .git alone counts as empty), it makes a new project there first, named NAME
+(default: the folder's name), on the renderer given (default: forward_plus).
 EOF
 }
 
@@ -41,6 +41,13 @@ case $renderer in
 esac
 godot=$(godot_bin) || die "no godot: set GODOT, or put godot on the PATH"
 version=$("$godot" --version 2>/dev/null | grep -oE '^[0-9]+\.[0-9]+') || die "couldn't read godot's version"
+
+# empty_dir <dir>: whether dir holds nothing, or only the .git of a repository just made there
+empty_dir() {
+  local entries
+  entries=$(ls -A "$1") || return 1
+  [[ -z $entries || $entries == .git ]]
+}
 
 # new_project <dir>: a project.godot as godot's project manager writes one, for this godot
 new_project() {
@@ -75,7 +82,7 @@ elif [[ -f $where/project.godot ]]; then
   project=$(cd "$where" && pwd)
 elif [[ -f $where/game/project.godot ]]; then
   project=$(cd "$where/game" && pwd)
-elif [[ ! -e $where ]] || [[ -d $where && -z $(ls -A "$where") ]]; then
+elif [[ ! -e $where ]] || { [[ -d $where ]] && empty_dir "$where"; }; then
   if above=$(godot_project "$(dirname "$where")" 2>/dev/null) && [[ -d $(dirname "$where") ]]; then
     die "$where is inside the godot project at $above: make the new project somewhere else"
   fi
@@ -83,7 +90,7 @@ elif [[ ! -e $where ]] || [[ -d $where && -z $(ls -A "$where") ]]; then
   project=$(cd "$where" && pwd)
   new_project "$project"
 else
-  project=$(godot_project "$where") || die "$where has files but no project.godot: give an empty or new folder to make a project in"
+  project=$(godot_project "$where") || die "$where has files but no project.godot: give an empty or new folder (or a new repository's) to make a project in"
 fi
 say "setting up $project"
 
