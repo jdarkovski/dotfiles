@@ -3,7 +3,8 @@
 # blocks one (exit 2, with the reason on stderr) that would:
 #   - anywhere: put a Claude session link (a Claude-Session trailer or a claude.ai/code/session URL)
 #     into a commit, tag, note, pull request, issue or release;
-#   - in a repository with .github/repo.conf: skip its hooks (--no-verify, -c core.hooksPath=...); commit
+#   - in a repository with .github/repo.conf: skip its hooks (--no-verify, -c core.hooksPath=..., or
+#     git config core.hooksPath set to another folder or unset); commit
 #     or push in a clone that isn't set up for its rules (its hooks off, or repo.requireNoreply unset);
 #     with branching=feature, commit on the mainline or integration branch once it has commits, or push
 #     to one once origin has it; or open a pull request without a conventional title, or merge with a
@@ -253,6 +254,44 @@ push_rules() {
   done
 }
 
+# config_rules <root> <git config arguments>: refuses turning the hooks off in this clone's own config:
+# core.hooksPath set to anything but .githooks, or unset (a --global or --system one doesn't override it)
+config_rules() {
+  local root=$1 x skip=0 unset=0 key value
+  local words=()
+  shift
+  for x in "$@"; do
+    if ((skip)); then
+      skip=0
+      continue
+    fi
+    case $x in
+      --global | --system) return 0 ;;
+      --unset | --unset-all) unset=1 ;;
+      -f | --file | --blob | --type | --default | --comment) skip=1 ;;
+      -*) ;;
+      *) words+=("$x") ;;
+    esac
+  done
+  # git 2.46's subcommands: git config set <key> <value>, git config unset <key>
+  case ${words[0]:-} in
+    set | unset)
+      if [[ ${words[0]} == unset ]]; then unset=1; fi
+      words=(${words[@]+"${words[@]:1}"})
+      ;;
+  esac
+  key=$(printf '%s' "${words[0]:-}" | tr '[:upper:]' '[:lower:]')
+  [[ $key == core.hookspath ]] || return 0
+  if ((unset)); then
+    refuse "unsetting core.hooksPath turns off this repository's hooks, which hold its rules: leave it at .githooks"
+  elif ((${#words[@]} >= 2)); then
+    value=${words[1]%/}
+    if [[ $value != .githooks && $value != "$root/.githooks" ]]; then
+      refuse "core.hooksPath=${words[1]} turns off this repository's hooks, which hold its rules: leave it at .githooks"
+    fi
+  fi
+}
+
 # note_switch <root> <switch|checkout> <arguments>: remembers the branch a switch moves to
 note_switch() {
   local root=$1 sub=$2 x create=0
@@ -331,17 +370,31 @@ git_command() {
     commit) commit_rules "$root" ${a[@]+"${a[@]}"} ;;
     push) push_rules "$root" ${a[@]+"${a[@]}"} ;;
     switch | checkout) note_switch "$root" "$sub" ${a[@]+"${a[@]}"} ;;
+    config) config_rules "$root" ${a[@]+"${a[@]}"} ;;
   esac
 }
 
 gh_command() {
-  local group=${1:-} verb=${2:-} x take="" title="" has_title=0 subject="" has_subject=0 root
+  local group=${1:-} verb x take="" title="" has_title=0 subject="" has_subject=0 root
+  shift
+  # the group's own flags can come before the verb: gh pr --repo owner/name create
+  while (($#)); do
+    case $1 in
+      -R | --repo)
+        shift
+        if (($#)); then shift; fi
+        ;;
+      -*) shift ;;
+      *) break ;;
+    esac
+  done
+  verb=${1:-}
   case "$group $verb" in
     "pr create" | "pr edit" | "pr merge" | "pr comment" | "pr review" | "pr close" | "issue create" | \
       "issue edit" | "issue comment" | "release create" | "release edit") writes=1 ;;
     *) return 0 ;;
   esac
-  shift 2
+  shift
   for x in "$@"; do
     if [[ -n $take ]]; then
       case $take in

@@ -206,3 +206,11 @@ test_the_hook_runs_the_repositorys_own_pre_push_local() {
   assert_ok git push -q origin feat/x
   assert_contains "$(cat local-saw)" "refs/heads/feat/x"
 }
+
+test_refuses_a_session_link_on_a_comment_line_of_a_new_commit() {
+  setup
+  push_quietly main
+  git switch -q -c feat/x
+  commit "$(printf 'feat: x\n\n# Claude-Session: https://claude.ai/code/session_1')"
+  refuses "session link" refs/heads/feat/x "$(git rev-parse HEAD)" refs/heads/feat/x "$ZERO"
+}

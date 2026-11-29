@@ -491,3 +491,28 @@ test_install_names_the_hooks_it_stops() {
   assert_contains "$out" "todo: .git/hooks/pre-commit"
   assert_not_contains "$out" ".sample"
 }
+
+test_the_shell_stack_checks_files_with_non_ascii_names() {
+  fresh
+  offline install --stack shell >/dev/null
+  mkdir -p scripts docs
+  printf '#!/usr/bin/env bash\necho $1\n' >scripts/música.sh
+  printf '# Guía\n\n[gone](nowhere.md)\n' >docs/guía.md
+  git add -A
+  local out
+  if out=$(tools/check 2>&1); then fail "expected tools/check to fail: $out"; fi
+  assert_contains "$out" "FAIL  shellcheck"
+  assert_contains "$out" "FAIL  links"
+  assert_contains "$out" "docs/guía.md: nowhere.md leads nowhere"
+}
+
+test_gitignore_writes_a_stacks_patterns_not_the_files_they_match() {
+  cp -R "$PLUGIN" "$TMPDIR_TEST/plugin"
+  mkdir -p "$TMPDIR_TEST/plugin/stacks/globby"
+  printf 'gitignore=\ngitignore_extra=*.log /out/\n' >"$TMPDIR_TEST/plugin/stacks/globby/stack.conf"
+  fresh
+  touch debug.log
+  "$TMPDIR_TEST/plugin/bin/repo-kit" gitignore --stack globby >/dev/null
+  assert_contains "$(cat .gitignore)" "*.log"
+  assert_not_contains "$(cat .gitignore)" "debug.log"
+}

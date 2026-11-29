@@ -499,7 +499,9 @@ cmd_gitignore() {
   done
   if [[ -n ${extras:-} ]]; then
     content+="# This repository"$'\n'
+    set -f # the lines are patterns to write, not globs to match against the files here
     for line in $extras; do content+="$line"$'\n'; done
+    set +f
   fi
   if [[ -z $content ]]; then
     echo "nothing to add to .gitignore"

@@ -214,3 +214,19 @@ test_a_local_detached_head_says_it_skipped_the_changelog_rule() {
   out=$(env -u GITHUB_BASE_REF -u GITHUB_HEAD_REF -u GITHUB_REF_NAME tools/repo check 2>&1) || fail "check failed: $out"
   assert_contains "$out" "skipped: changelog"
 }
+
+test_lint_commits_reads_a_stored_message_whole() {
+  new_repo
+  commit "$(printf 'feat: x\n\n# Claude-Session: https://claude.ai/code/session_1')"
+  commit "$(printf 'fix: y\n\nbody\n# ------------------------ >8 ------------------------\nClaude-Session: https://claude.ai/code/session_2')"
+  local out status=0
+  out=$(tools/repo lint-commits HEAD) || status=$?
+  assert_eq 1 "$status"
+  assert_eq 2 "$(printf '%s\n' "$out" | grep -c 'session link')"
+}
+
+test_a_file_with_a_non_ascii_name_needs_its_changelog_entry() {
+  setup_check
+  commit 'feat: music' 'src/música.rs'
+  check_fails "changelog:" "src/música.rs"
+}

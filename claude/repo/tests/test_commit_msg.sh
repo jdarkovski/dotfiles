@@ -162,3 +162,19 @@ test_the_kits_own_subjects_pass_whatever_types_and_scopes_the_conf_lists() {
   assert_fails tools/repo subject-ok 'chore(other): x'
   assert_fails tools/repo subject-ok 'chore: x'
 }
+
+test_refuses_a_session_link_on_a_comment_line() {
+  new_repo
+  # git keeps comment lines in a message given with -m or -F, so this one would be stored
+  assert_fails_with "session link" msg 'feat: x\n\n# Claude-Session: https://claude.ai/code/session_1\n'
+}
+
+test_a_title_cant_take_one_of_gits_own_forms() {
+  new_repo
+  local t
+  for t in 'Merge the new parser' 'Revert "feat: x (#3)"' 'fixup! feat: x' 'squash! feat: x' 'amend! feat: x'; do
+    assert_fails_with "git's own" tools/repo subject-ok "$t"
+  done
+  assert_fails_with "revert:" tools/repo subject-ok 'Revert "feat: x"'
+  assert_ok msg 'Revert "feat: x"\n'
+}

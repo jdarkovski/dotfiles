@@ -270,3 +270,40 @@ test_turning_the_hooks_off_with_dash_c_is_a_bypass() {
   new_repo plain
   allows "git -c core.hooksPath=/dev/null commit -m x"
 }
+
+test_a_pull_request_title_cant_take_one_of_gits_own_forms() {
+  kit_repo
+  blocks "isn't a conventional subject" "gh pr create --title 'Merge the new parser' --body x"
+  blocks "isn't a conventional subject" "gh pr merge 4 --squash --subject 'Revert \"feat: x\" (#4)'"
+}
+
+test_turning_the_hooks_off_with_git_config_is_a_bypass() {
+  kit_repo
+  blocks "turns off this repository's hooks" "git config core.hooksPath /dev/null"
+  blocks "turns off this repository's hooks" "git config --unset core.hooksPath"
+  blocks "turns off this repository's hooks" "git config set core.hookspath .husky"
+  blocks "turns off this repository's hooks" "git config unset core.hooksPath"
+  blocks "turns off this repository's hooks" "git config --local --replace-all core.hooksPath x"
+  allows "git config core.hooksPath"
+  allows "git config --get core.hooksPath"
+  allows "git config core.hooksPath .githooks"
+  allows "git config --global core.hooksPath ~/hooks"
+  allows "git config user.email 1+someone@users.noreply.github.com"
+  cd .. || return 1
+  new_repo plain
+  allows "git config core.hooksPath /dev/null"
+}
+
+test_a_session_link_after_gh_group_flags_is_blocked() {
+  blocks "session link" "gh pr --repo someone/tool create --title 'feat: x' --body '$LINK'"
+  blocks "session link" "gh pr -R someone/tool comment 3 --body '$LINK'"
+  blocks "session link" "gh issue --repo=someone/tool create --title x --body '$LINK'"
+}
+
+test_a_bare_gh_or_gh_group_passes_quietly() {
+  local c out
+  for c in 'gh' 'gh pr' 'gh pr --repo someone/tool' 'gh issue -R'; do
+    out=$(guard "$c" 2>&1) || fail "expected the guard to allow: $c"
+    assert_eq "" "$out" || fail "for: $c"
+  done
+}
