@@ -1,0 +1,17 @@
+{
+  "description": "The repo plugin's guard: blocks session links in commits and pull requests anywhere; in repositories with .github/repo.conf, also skipping the hooks, commits and pushes in a clone that isn't set up for the rules, commits and pushes on a feature-branch mainline, and pull request titles that aren't conventional subjects",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/git-guard",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

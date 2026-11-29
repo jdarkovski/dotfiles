@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# commit-msg: refuses a message that breaks this repository's commit rules (tools/repo commit-msg), then
+# runs the repository's own commit-msg.local, when it has one
+root=$(git rev-parse --show-toplevel) || exit 1
+"$root/tools/repo" commit-msg "$1" || exit 1
+if [[ -x $root/.githooks/commit-msg.local ]]; then exec "$root/.githooks/commit-msg.local" "$@"; fi

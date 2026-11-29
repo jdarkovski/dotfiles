@@ -1,0 +1,14 @@
+# godot_import: where godot-check isn't installed (CI), an import of the project that must log no errors
+godot_import() {
+  local project=. out
+  [[ -f project.godot ]] || project=game
+  out=$(godot --headless --path "$project" --import 2>&1)
+  printf '%s\n' "$out"
+  ! printf '%s\n' "$out" | grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:'
+}
+if command -v godot-check >/dev/null 2>&1; then
+  # --generic: godot-check itself runs tools/check when a project has one
+  run godot godot-check --generic
+else
+  run import godot_import
+fi

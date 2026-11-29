@@ -1,0 +1,7 @@
+      - name: Node, from mise.toml
+        uses: jdx/mise-action@v5
+      - name: Dependencies
+        run: |
+          if [ -f pnpm-lock.yaml ]; then corepack enable && pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then corepack enable && yarn install --immutable
+          else npm ci; fi

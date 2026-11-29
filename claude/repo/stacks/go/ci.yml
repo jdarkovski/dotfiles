@@ -1,0 +1,2 @@
+      - name: Go, from mise.toml
+        uses: jdx/mise-action@v5

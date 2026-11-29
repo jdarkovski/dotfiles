@@ -1,0 +1,6 @@
+# .gitattributes: line endings, and the files git treats as binary
+* text=auto eol=lf
+
+# Windows scripts keep their CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf

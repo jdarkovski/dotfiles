@@ -1,0 +1,29 @@
+# repo-kit: .github/workflows/check.yml, public repositories only: the repository's own CI, which installs the stack's toolchain and runs tools/check. Replace the toolchain line with the stack's ci.yml (stacks/<stack>/ci.yml), its markers filled; resolve the lfs line; and keep the job's name, check, as the mainline's ruleset requires it. Delete every repo-kit note.
+# .github/workflows/check.yml: tools/check, on every pull request and on the mainline
+name: check
+
+on:
+  pull_request:
+  # the mainline and the integration branch: every other branch is named type/short-name
+  push:
+    branches-ignore: ["*/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          # repo-kit: "lfs: true" here when .gitattributes keeps files in Git LFS; otherwise delete this line
+      # {{toolchain steps: this line becomes the stack's ci.yml}}
+      - name: Checks
+        run: tools/check

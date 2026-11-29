@@ -1,0 +1,71 @@
+# .github/workflows/rules.yml: the repository's rules, checked on GitHub too. A pull request's title
+# becomes its squash commit's subject, so it has to be a conventional subject; and no commit or pull
+# request body may hold a Claude session link. It's the repo kit's file: repo-kit update replaces it,
+# and the repository's own checks live in check.yml.
+name: rules
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  # the mainline and the integration branch: every other branch is named type/short-name
+  push:
+    branches-ignore: ["*/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rules-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The title is a conventional subject
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # GitHub adds " (#N)" to the squash commit's subject, and the limit counts it
+          if ! problem=$(tools/repo subject-ok "$TITLE (#$NUMBER)" 2>&1); then
+            printf '%s\n' "$problem" >&2
+            echo "::error title=The pull request's title::The title becomes the squash commit's subject: make it a conventional subject (type(scope): subject) that fits in 100 characters with its (#$NUMBER)"
+            exit 1
+          fi
+
+      - name: No session links
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.after }}
+        run: |
+          link='claude-session:|claude\.ai/code/session'
+          found=0
+          if [[ $GITHUB_EVENT_NAME == pull_request ]] && printf '%s' "$BODY" | grep -Eiq "$link"; then
+            echo "::error title=Session link::The pull request's body holds a Claude session link (a Claude-Session trailer or a claude.ai/code/session URL): take it out"
+            found=1
+          fi
+          # the pull request's commits, or the push's; a new branch, or a commit no longer here, has only its own
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            commits=$(git rev-parse "${HEAD_SHA:-HEAD}")
+          else
+            commits=$(git rev-list "$BASE_SHA..${HEAD_SHA:-HEAD}")
+          fi
+          for sha in $commits; do
+            if git log -1 --format=%B "$sha" | grep -Eiq "$link"; then
+              echo "::error title=Session link::Commit ${sha:0:7} holds a Claude session link (a Claude-Session trailer or a claude.ai/code/session URL): reword it and push again"
+              found=1
+            fi
+          done
+          exit "$found"

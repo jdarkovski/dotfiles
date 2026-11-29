@@ -1,0 +1,668 @@
+#!/usr/bin/env bash
+# repo-kit: the repo plugin's tool for setting repositories up and keeping them on their rules.
+#
+#   repo-kit [-C dir] install --stack S [options] [dir]
+#       Copies the kit in (tools/repo, .githooks/, and the rules workflow when public), keeping the
+#       repository's own commit-msg or pre-push hook as <name>.local, which the kit's runs after its own
+#       checks; writes .github/repo.conf, tools/check (once, from the stack), and .editorconfig and
+#       .gitattributes (when missing, or before the first commit); and sets the clone up, as setup does.
+#       These options set repo.conf: --visibility --audience --branching --merge --mainline
+#       --integration --changelog --release --scopes --types --version-files --changelog-paths.
+#       Without one, a value repo.conf has stays, else the stack's, else the default.
+#   repo-kit [-C dir] setup [dir]
+#       Sets up a clone of a repository that has the kit (a fresh clone, say): core.hooksPath,
+#       repo.requireNoreply and the no-reply user.email.
+#   repo-kit [-C dir] update [dir]
+#       Replaces the kit's files when the plugin's kit is newer than the repository's (kit= in repo.conf).
+#   repo-kit [-C dir] status [--visibility private|public] [dir]
+#       One line per item: have <file> or missing <file>, kit <repository's> <plugin's>,
+#       hooks <path|unset>, email noreply|personal|unset, session-links <commits>,
+#       unpushed-breaking <commits no remote has that break the rules>, leftovers <file>:<line>.
+#   repo-kit [-C dir] license <spdx id> <holder>
+#       LICENSE, from GitHub's copy of the licence, with this year and the holder.
+#   repo-kit [-C dir] gitignore [--stack S] [template...]
+#       .gitignore from GitHub's templates (the stack's when none are named) and the stack's own lines;
+#       an existing one gets only the lines it lacks.
+#   repo-kit noreply
+#       The GitHub no-reply address of the account gh is signed in to.
+#   repo-kit [-C dir] github [--dry-run] [--description D] [--topics "a b"] [--homepage URL] [dir]
+#       origin's settings on GitHub: squash merging only (and merge commits, with an integration branch
+#       to merge into the mainline), the mainline's ruleset, and on a public repository its security
+#       features. Prints applied or refused for each; --dry-run prints the gh calls instead.
+#
+# REPO_KIT_OFFLINE=1 does nothing that needs gh (so leaves user.email alone).
+set -u
+
+PLUGIN=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+KIT=$PLUGIN/kit
+KIT_VERSION=$(tr -d '[:space:]' <"$KIT/VERSION")
+KEYS="mainline branching integration merge changelog release changelog_paths audience version_files types scopes visibility"
+OPTIONS="$KEYS stack description topics homepage"
+DEFAULT_TYPES="feat fix perf refactor test docs build ci chore revert"
+EVERY_FILE="README.md CONTRIBUTING.md CHANGELOG.md CLAUDE.md AGENTS.md LICENSE .editorconfig .gitattributes
+  .gitignore .github/repo.conf .github/pull_request_template.md .githooks/commit-msg .githooks/pre-push
+  tools/repo tools/check"
+PUBLIC_FILE="CODE_OF_CONDUCT.md SECURITY.md SUPPORT.md .github/ISSUE_TEMPLATE/ .github/CODEOWNERS
+  .github/workflows/rules.yml .github/workflows/check.yml .github/dependabot.yml"
+BINARY="*.png *.jpg *.jpeg *.gif *.webp *.ico *.tga *.exr *.hdr *.wav *.ogg *.mp3 *.ttf *.otf *.woff *.woff2
+  *.glb *.blend *.zip *.pdf"
+SCRATCH=""
+
+die() {
+  printf 'repo-kit: %s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  sed -n '2,/^set -u/p' "${BASH_SOURCE[0]}" | sed -e '/^set -u/d' -e 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+offline() { [[ -n ${REPO_KIT_OFFLINE:-} && $REPO_KIT_OFFLINE != 0 ]]; }
+
+# need_gh <command>: refuses when gh can't be used
+need_gh() {
+  if offline; then die "$1 needs gh, and REPO_KIT_OFFLINE is set"; fi
+  command -v gh >/dev/null 2>&1 || die "$1 needs gh, GitHub's command-line tool"
+}
+
+# scratch: makes SCRATCH a temporary folder, removed when repo-kit exits (call it outside $(...))
+scratch() {
+  SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/repo-kit.XXXXXX") || exit 1
+  trap 'rm -rf "$SCRATCH"' EXIT
+}
+
+# repo_root <dir>: the top of the git repository the folder is in
+repo_root() {
+  git -C "$1" rev-parse --show-toplevel 2>/dev/null || die "$1 isn't in a git repository (git init makes one)"
+}
+
+# stacks: the stacks the plugin has
+stacks() {
+  local d
+  for d in "$PLUGIN"/stacks/*/; do
+    d=${d%/}
+    printf '%s ' "${d##*/}"
+  done
+}
+
+# conf_get <file> <key>: the value of key=... in a conf file, without its comment or surrounding space;
+# fails when the file has no such key
+conf_get() {
+  local line
+  [[ -f $1 ]] || return 1
+  line=$(tr -d '\r' <"$1" | grep -E "^[[:space:]]*$2[[:space:]]*=" | tail -n 1)
+  [[ -n $line ]] || return 1
+  line=${line#*=}
+  line=${line%%#*}
+  printf '%s\n' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+}
+
+# conf_set <file> <key> <value>: sets the key's value where it is, keeping the line's comment, or adds
+# the key at the end
+conf_set() {
+  local tmp
+  tmp=$(mktemp "${TMPDIR:-/tmp}/repo-kit.XXXXXX") || exit 1
+  awk -v k="$2" -v v="$3" '
+    !done && $0 ~ "^[ \t]*" k "[ \t]*=" {
+      c = index($0, "#")
+      print k "=" v (c ? "  " substr($0, c) : "")
+      done = 1
+      next
+    }
+    { print }
+    END { if (!done) print k "=" v }' "$1" >"$tmp"
+  cat "$tmp" >"$1"
+  rm -f "$tmp"
+}
+
+# set_opt <--name> <value>: records an option's value, and that it was given
+set_opt() {
+  local name=${1#--}
+  name=${name//-/_}
+  case " $OPTIONS " in
+    *" $name "*) ;;
+    *) die "there's no option $1" ;;
+  esac
+  printf -v "opt_$name" '%s' "$2"
+  printf -v "has_$name" '%s' 1
+}
+
+# default_for <key>: a repo.conf key's default
+default_for() {
+  case $1 in
+    mainline) echo main ;;
+    branching) echo feature ;;
+    merge) echo claude ;;
+    changelog) echo manual ;;
+    release) echo kit ;;
+    audience) echo users ;;
+    types) echo "$DEFAULT_TYPES" ;;
+    visibility) echo private ;;
+    *) echo "" ;;
+  esac
+}
+
+# value_for <key> <conf> <stack>: the option's value, else repo.conf's, else the stack's; the default
+# when that's empty
+value_for() {
+  local has="has_$1" opt="opt_$1" v
+  if [[ ${!has} == 1 ]]; then
+    v=${!opt}
+  elif ! v=$(conf_get "$2" "$1") && ! v=$(conf_get "$PLUGIN/stacks/$3/stack.conf" "$1"); then
+    v=""
+  fi
+  if [[ -z $v ]]; then v=$(default_for "$1"); fi
+  printf '%s\n' "$v"
+}
+
+# check_value <key> <value>: refuses a value repo.conf doesn't allow
+check_value() {
+  local allowed
+  case $1 in
+    branching) allowed="feature direct" ;;
+    merge) allowed="claude owner" ;;
+    changelog) allowed="manual generated" ;;
+    release) allowed="kit own" ;;
+    visibility) allowed="private public" ;;
+    audience) allowed="users players developers" ;;
+    *) return 0 ;;
+  esac
+  case " $allowed " in
+    *" $2 "*) ;;
+    *) die "install: $1=$2 isn't one of: $allowed" ;;
+  esac
+}
+
+# put <source> <root> <path> <mode>: copies a file into the repository
+put() {
+  mkdir -p "$(dirname "$2/$3")"
+  if ! cp "$1" "$2/$3" || ! chmod "$4" "$2/$3"; then die "couldn't write $3"; fi
+  echo "wrote $3"
+}
+
+# attributes <stack>: .gitattributes, from its template, with the binary file types marked binary, or
+# stored in Git LFS when the stack lists them under lfs
+attributes() {
+  local lfs pattern
+  lfs=" $(conf_get "$PLUGIN/stacks/$1/stack.conf" lfs) "
+  cat "$PLUGIN/templates/gitattributes"
+  printf '\n# binary: never diffed or merged as text\n'
+  set -f # the patterns are words to write, not globs to match against the files here
+  for pattern in $BINARY; do
+    case $lfs in *" $pattern "*) ;; *) printf '%s binary\n' "$pattern" ;; esac
+  done
+  if [[ -n ${lfs// /} ]]; then
+    printf '\n# binary, and kept in Git LFS (git lfs install --skip-repo sets it up, once a machine)\n'
+    for pattern in $lfs; do printf '%s filter=lfs diff=lfs merge=lfs -text\n' "$pattern"; done
+  fi
+  set +f
+}
+
+# new_conf: a new repo.conf, from the val_ variables
+# shellcheck disable=SC2154
+new_conf() {
+  cat <<EOF
+# .github/repo.conf: how this repository works. tools/repo and .githooks/ read it; the repo plugin's
+# repo-kit wrote it. A value is a word, a space-separated list, or nothing.
+
+# The kit version this repository has (repo-kit update moves it on)
+kit=$KIT_VERSION
+# The branch that always works, where releases are tagged
+mainline=$val_mainline
+# feature: every change on a branch, merged by pull request; direct: commits go straight to the mainline
+branching=$val_branching
+# Where branches merge when that isn't the mainline (a dev branch merged into the mainline to release)
+integration=$val_integration
+# claude: Claude reviews and squash-merges its pull requests; owner: the owner merges them
+merge=$val_merge
+# manual: hand-written changelog entries; generated: built from the commits
+changelog=$val_changelog
+# kit: tools/repo release and publish; own: the repository's own release process
+release=$val_release
+# A branch that changes these needs a changelog entry (a folder ends in /)
+changelog_paths=$val_changelog_paths
+# Who the changelog is written for: users, players or developers
+audience=$val_audience
+# Where the version lives; tools/repo release writes each
+version_files=$val_version_files
+# The commit types allowed
+types=$val_types
+# The commit scopes allowed, space-separated; empty allows any
+scopes=$val_scopes
+# private or public
+visibility=$val_visibility
+EOF
+}
+
+cmd_install() {
+  local root stack conf key value has v f fresh
+  ((${#positional[@]} <= 1)) || usage
+  root=$(repo_root "${positional[0]:-${dir:-.}}") || exit 1
+  stack=$opt_stack
+  [[ -n $stack ]] || die "install: --stack names the repository's stack, one of: $(stacks)"
+  [[ -f $PLUGIN/stacks/$stack/stack.conf ]] || die "install: there's no stack named $stack; the stacks are: $(stacks)"
+  conf=$root/.github/repo.conf
+
+  # every value, checked before anything is written
+  for key in $KEYS; do
+    value=$(value_for "$key" "$conf" "$stack")
+    check_value "$key" "$value"
+    printf -v "val_$key" '%s' "$value"
+  done
+
+  put "$KIT/tools/repo" "$root" tools/repo 755
+  keep_own_hooks "$root"
+  for f in "$KIT"/githooks/*; do put "$f" "$root" ".githooks/${f##*/}" 755; done
+  if [[ $val_visibility == public && -f $KIT/workflows/rules.yml ]]; then
+    put "$KIT/workflows/rules.yml" "$root" .github/workflows/rules.yml 644
+  fi
+  if [[ -f $conf ]]; then
+    for key in $KEYS; do
+      has="has_$key"
+      v="val_$key"
+      if [[ ${!has} == 1 ]] || ! conf_get "$conf" "$key" >/dev/null; then conf_set "$conf" "$key" "${!v}"; fi
+    done
+    conf_set "$conf" kit "$KIT_VERSION"
+    echo "updated .github/repo.conf"
+  else
+    mkdir -p "$root/.github"
+    new_conf >"$conf" || die "couldn't write .github/repo.conf"
+    echo "wrote .github/repo.conf"
+  fi
+  if [[ -e $root/tools/check ]]; then
+    echo "kept tools/check"
+  else
+    awk -v stack="$PLUGIN/stacks/$stack/check" '
+      /^# \{\{stack checks\}\}$/ { while ((getline line < stack) > 0) print line; next }
+      { print }' "$PLUGIN/templates/check.sh" >"$root/tools/check"
+    chmod 755 "$root/tools/check"
+    echo "wrote tools/check"
+  fi
+  # a repository with no commits yet takes the templates over what a project generator wrote
+  fresh=0
+  if ! git -C "$root" rev-parse -q --verify HEAD >/dev/null; then fresh=1; fi
+  if [[ -e $root/.editorconfig ]] && ((!fresh)); then
+    echo "kept .editorconfig"
+  else
+    put "$PLUGIN/templates/editorconfig" "$root" .editorconfig 644
+  fi
+  if [[ -e $root/.gitattributes ]] && ((!fresh)); then
+    echo "kept .gitattributes"
+  else
+    attributes "$stack" >"$root/.gitattributes" || die "couldn't write .gitattributes"
+    echo "wrote .gitattributes"
+  fi
+  if grep -qs 'filter=lfs' "$root/.gitattributes" && ! git -C "$root" config --get filter.lfs.clean >/dev/null; then
+    echo "todo: this repository keeps its binaries in Git LFS, which isn't set up for you yet: install git-lfs, then run git lfs install --skip-repo, before the first commit"
+  fi
+
+  stopped_hooks "$root"
+  setup_clone "$root"
+}
+
+# keep_own_hooks <root>: before the kit's hooks go in, keeps the repository's own commit-msg or
+# pre-push (one that isn't a copy of the kit's) as <name>.local, which the kit's hook runs
+keep_own_hooks() {
+  local root=$1 f name own
+  for f in "$KIT"/githooks/*; do
+    name=${f##*/}
+    own=$root/.githooks/$name
+    [[ -f $own ]] || continue
+    if cmp -s "$f" "$own" || grep -qF "(tools/repo $name)" "$own"; then continue; fi
+    if git -C "$root" ls-files --error-unmatch -- ".githooks/$name" >/dev/null 2>&1; then
+      git -C "$root" mv -f -- ".githooks/$name" ".githooks/$name.local" || die "couldn't keep .githooks/$name"
+    else
+      mv -f -- "$own" "$own.local" || die "couldn't keep .githooks/$name"
+    fi
+    echo "kept .githooks/$name as .githooks/$name.local, which the kit's $name runs after its own checks"
+  done
+}
+
+# stopped_hooks <root>: a todo line for each hook that stops running once core.hooksPath is .githooks:
+# another hooks folder's, or the ones in .git/hooks
+stopped_hooks() {
+  local root=$1 old hooks f
+  old=$(git -C "$root" config core.hooksPath)
+  if [[ -n $old ]]; then
+    if [[ ${old%/} != .githooks && ${old%/} != "$root/.githooks" ]]; then
+      echo "todo: core.hooksPath was $old, whose hooks stop running now that it's .githooks: to keep one, call it from .githooks/<name>.local (for commit-msg and pre-push) or .githooks/<name>"
+    fi
+    return 0
+  fi
+  hooks=$(cd "$root" && cd "$(git rev-parse --git-common-dir)" && pwd)/hooks
+  for f in "$hooks"/*; do
+    [[ -f $f && -x $f && $f != *.sample ]] || continue
+    echo "todo: .git/hooks/${f##*/} stops running now that core.hooksPath is .githooks: to keep it, move it to .githooks/${f##*/} (.githooks/${f##*/}.local for commit-msg and pre-push)"
+  done
+}
+
+# setup_clone <root>: this clone's settings for the repository's rules: the hooks on, the no-reply check,
+# and the account's no-reply address as user.email
+setup_clone() {
+  local root=$1 email
+  git -C "$root" config core.hooksPath .githooks
+  git -C "$root" config repo.requireNoreply true
+  echo "set core.hooksPath=.githooks and repo.requireNoreply=true"
+  if offline; then
+    echo "left user.email alone (REPO_KIT_OFFLINE): commits need the no-reply address, repo-kit noreply"
+  else
+    email=$(noreply) || die "couldn't find the no-reply address (gh auth login signs gh in)"
+    git -C "$root" config user.email "$email"
+    echo "set user.email=$email"
+  fi
+}
+
+cmd_setup() {
+  local root
+  ((${#positional[@]} <= 1)) || usage
+  root=$(repo_root "${positional[0]:-${dir:-.}}") || exit 1
+  [[ -f $root/.github/repo.conf ]] || die "setup: there's no .github/repo.conf; set the repository up with repo-kit install"
+  setup_clone "$root"
+}
+
+cmd_update() {
+  local root conf have f
+  ((${#positional[@]} <= 1)) || usage
+  root=$(repo_root "${positional[0]:-${dir:-.}}") || exit 1
+  conf=$root/.github/repo.conf
+  [[ -f $conf ]] || die "update: there's no .github/repo.conf; set the repository up with repo-kit install"
+  have=$(conf_get "$conf" kit) || have=0
+  [[ $have =~ ^[0-9]+$ ]] || have=0
+  if ((KIT_VERSION <= have)); then
+    echo "the kit is current (version $have)"
+    return
+  fi
+  put "$KIT/tools/repo" "$root" tools/repo 755
+  for f in "$KIT"/githooks/*; do put "$f" "$root" ".githooks/${f##*/}" 755; done
+  if [[ -f $KIT/workflows/rules.yml ]] &&
+    [[ -f $root/.github/workflows/rules.yml || $(conf_get "$conf" visibility) == public ]]; then
+    put "$KIT/workflows/rules.yml" "$root" .github/workflows/rules.yml 644
+  fi
+  conf_set "$conf" kit "$KIT_VERSION"
+  echo "moved the kit on from version $have to $KIT_VERSION"
+}
+
+# find_file <root> <path>: where the repository keeps a file, looking in the places GitHub reads it from
+find_file() {
+  local root=$1 f=$2 c
+  case $f in
+    LICENSE) set -- LICENSE LICENSE.md LICENSE.txt COPYING COPYING.md ;;
+    README.md) set -- README.md README.rst README.txt README ;;
+    CONTRIBUTING.md | CODE_OF_CONDUCT.md | SECURITY.md | SUPPORT.md) set -- "$f" ".github/$f" "docs/$f" ;;
+    .github/CODEOWNERS) set -- .github/CODEOWNERS CODEOWNERS docs/CODEOWNERS ;;
+    .github/pull_request_template.md)
+      set -- "$f" .github/PULL_REQUEST_TEMPLATE.md pull_request_template.md docs/pull_request_template.md
+      ;;
+    */)
+      if [[ -d $root/$f && -n $(ls -A "$root/$f") ]]; then echo "$f"; fi
+      return
+      ;;
+    *) set -- "$f" ;;
+  esac
+  for c; do
+    if [[ -e $root/$c ]]; then
+      echo "$c"
+      return
+    fi
+  done
+}
+
+# leftovers <root>: the lines in the documents and GitHub files that still hold a {{marker}} (a GitHub
+# Actions ${{ expression }} isn't one), a template's repo-kit: note, or a TODO
+leftovers() {
+  local root=$1 f rel pattern n note='(^|[^$])\{\{|(<!--|#)[[:space:]]*repo-kit:'
+  for f in "$root"/*.md "$root"/.github/*.md "$root"/.github/ISSUE_TEMPLATE/* "$root"/.github/workflows/* \
+    "$root"/.github/CODEOWNERS "$root"/.github/dependabot.yml; do
+    [[ -f $f ]] || continue
+    rel=${f#"$root"/}
+    pattern="$note|(^|[^A-Za-z])TODO([^A-Za-z]|\$)"
+    if [[ $rel == CHANGELOG.md ]]; then pattern=$note; fi
+    grep -n -E "$pattern" "$f" | cut -d: -f1 | while IFS= read -r n; do echo "leftovers $rel:$n"; done
+  done
+}
+
+cmd_status() {
+  local root conf vis f found have email count
+  ((${#positional[@]} <= 1)) || usage
+  root=$(repo_root "${positional[0]:-${dir:-.}}") || exit 1
+  conf=$root/.github/repo.conf
+  vis=$opt_visibility
+  if [[ -z $vis ]]; then vis=$(conf_get "$conf" visibility) || vis=""; fi
+  if [[ -z $vis ]] && ! offline && command -v gh >/dev/null 2>&1; then
+    vis=$(cd "$root" && gh repo view --json visibility --jq .visibility 2>/dev/null | tr '[:upper:]' '[:lower:]')
+  fi
+  [[ -n $vis ]] || vis=private
+  for f in $EVERY_FILE; do
+    if found=$(find_file "$root" "$f") && [[ -n $found ]]; then echo "have $found"; else echo "missing $f"; fi
+  done
+  if [[ $vis == public ]]; then
+    for f in $PUBLIC_FILE; do
+      if found=$(find_file "$root" "$f") && [[ -n $found ]]; then echo "have $found"; else echo "missing $f"; fi
+    done
+  fi
+  have=$(conf_get "$conf" kit) || have=0
+  echo "kit ${have:-0} $KIT_VERSION"
+  echo "hooks $(git -C "$root" config core.hooksPath || echo unset)"
+  email=$(git -C "$root" config user.email)
+  case $email in
+    "") echo "email unset" ;;
+    *@users.noreply.github.com) echo "email noreply" ;;
+    *) echo "email personal" ;;
+  esac
+  count=$(git -C "$root" log --all -i -E --grep='claude-session:|claude\.ai/code/session' --format=%h 2>/dev/null | grep -c .)
+  echo "session-links $count"
+  count=0
+  if git -C "$root" rev-parse -q --verify HEAD >/dev/null; then
+    count=$(cd "$root" && "$KIT/tools/repo" lint-commits HEAD --not --remotes | cut -d: -f1 | sort -u | grep -c .)
+  fi
+  echo "unpushed-breaking $count"
+  leftovers "$root"
+}
+
+noreply() {
+  need_gh noreply
+  gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"'
+}
+
+cmd_license() {
+  local root spdx=${positional[0]:-} holder=${positional[1]:-} body
+  [[ -n $spdx && -n $holder ]] || die "usage: repo-kit license <spdx id> <holder>"
+  root=$(repo_root "${positional[2]:-${dir:-.}}") || exit 1
+  [[ ! -e $root/LICENSE ]] || die "license: there's a LICENSE already"
+  need_gh license
+  body=$(gh api "licenses/$(printf '%s' "$spdx" | tr '[:upper:]' '[:lower:]')" --jq .body) ||
+    die "license: GitHub has no licence called $spdx"
+  printf '%s\n' "$body" | awk -v y="$(date +%Y)" -v h="$holder" '
+    function swap(s, find, to,   out, i) {
+      out = ""
+      while ((i = index(s, find)) > 0) { out = out substr(s, 1, i - 1) to; s = substr(s, i + length(find)) }
+      return out s
+    }
+    { print swap(swap($0, "[year]", y), "[fullname]", h) }' >"$root/LICENSE"
+  echo "wrote LICENSE ($spdx, $holder)"
+}
+
+cmd_gitignore() {
+  local root stack=$opt_stack templates="" t src content="" extras line file new gap
+  root=$(repo_root "${dir:-.}") || exit 1
+  if [[ -n $stack ]]; then
+    [[ -f $PLUGIN/stacks/$stack/stack.conf ]] || die "gitignore: there's no stack named $stack"
+    templates=$(conf_get "$PLUGIN/stacks/$stack/stack.conf" gitignore)
+    extras=$(conf_get "$PLUGIN/stacks/$stack/stack.conf" gitignore_extra)
+  fi
+  if ((${#positional[@]})); then templates="${positional[*]}"; fi
+  for t in $templates; do
+    need_gh gitignore
+    src=$(gh api "gitignore/templates/$t" --jq .source) || die "gitignore: GitHub has no template called $t"
+    content+="# $t, from github.com/github/gitignore"$'\n'"$src"$'\n\n'
+  done
+  if [[ -n ${extras:-} ]]; then
+    content+="# This repository"$'\n'
+    for line in $extras; do content+="$line"$'\n'; done
+  fi
+  if [[ -z $content ]]; then
+    echo "nothing to add to .gitignore"
+    return
+  fi
+  file=$root/.gitignore
+  if [[ ! -e $file ]]; then
+    printf '%s' "$content" >"$file"
+    echo "wrote .gitignore"
+    return
+  fi
+  new=$(printf '%s' "$content" | awk 'NR == FNR { have[$0] = 1; next } /^[ \t]*(#|$)/ { next } !($0 in have) && !seen[$0]++' "$file" -)
+  if [[ -z $new ]]; then
+    echo ".gitignore has every line already"
+    return
+  fi
+  gap=$'\n'
+  if [[ -n $(tail -c 1 "$file") ]]; then gap=$'\n\n'; fi
+  printf '%s# Added by repo-kit (%s)\n%s\n' "$gap" "${templates:-the stack}" "$new" >>"$file"
+  echo "added $(printf '%s\n' "$new" | grep -c .) lines to .gitignore"
+}
+
+# gh_setting <setting> <gh api arguments>: applies one setting, or prints the call with --dry-run
+gh_setting() {
+  local setting=$1 out a prev=""
+  shift
+  if ((dry_run)); then
+    # each argument as a shell reads it back: single-quoted, with its own quotes escaped, when it holds
+    # anything but plain characters
+    printf 'gh api'
+    for a in "$@"; do
+      case $a in
+        *[!A-Za-z0-9_./:=@%+,-]*) printf " '%s'" "${a//\'/\'\\\'\'}" ;;
+        *) printf ' %s' "$a" ;;
+      esac
+    done
+    printf '\n'
+    for a in "$@"; do
+      if [[ $prev == --input ]]; then sed 's/^/    /' "$a"; fi
+      prev=$a
+    done
+    return
+  fi
+  if out=$(gh api "$@" 2>&1 >/dev/null); then
+    echo "applied $setting"
+  else
+    echo "refused $setting: $(printf '%s\n' "$out" | head -n 1 | sed 's/^gh: //')"
+  fi
+}
+
+# ruleset_json <mainline> <integration> <branching> <visibility>: the mainline's ruleset. An integration
+# branch reaches the mainline by merge commits, which keep the two in step, so with one the history
+# needn't be linear and pull requests may be merged as well as squashed.
+ruleset_json() {
+  local include="\"refs/heads/$1\"" rules methods='["squash"]'
+  rules='    {"type": "deletion"},
+    {"type": "non_fast_forward"}'
+  if [[ -n $2 ]]; then
+    include+=", \"refs/heads/$2\""
+    methods='["merge", "squash"]'
+  else
+    rules+=',
+    {"type": "required_linear_history"}'
+  fi
+  if [[ $3 == feature ]]; then
+    rules+=',
+    {"type": "pull_request", "parameters": {"required_approving_review_count": 0, "dismiss_stale_reviews_on_push": false, "require_code_owner_review": false, "require_last_push_approval": false, "required_review_thread_resolution": false, "allowed_merge_methods": '"$methods"'}}'
+  fi
+  # required checks only where changes come through pull requests: GitHub refuses a direct push whose
+  # commits haven't passed them somewhere else first
+  if [[ $3 == feature && $4 == public ]]; then
+    rules+=',
+    {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": false, "required_status_checks": [{"context": "rules"}, {"context": "check"}]}}'
+  fi
+  printf '{\n  "name": "mainline",\n  "target": "branch",\n  "enforcement": "active",\n'
+  printf '  "conditions": {"ref_name": {"include": [%s], "exclude": []}},\n' "$include"
+  printf '  "rules": [\n%s\n  ]\n}\n' "$rules"
+}
+
+cmd_github() {
+  local root base slug conf vis t id args integration merges=false
+  ((${#positional[@]} <= 1)) || usage
+  root=$(repo_root "${positional[0]:-${dir:-.}}") || exit 1
+  base=$(cd "$root" && "$KIT/tools/repo" github-url) || die "github: origin isn't a repository on GitHub"
+  slug=${base#https://github.com/}
+  conf=$root/.github/repo.conf
+  vis=$opt_visibility
+  if [[ -z $vis ]]; then vis=$(conf_get "$conf" visibility) || vis=private; fi
+  integration=$(cd "$root" && "$KIT/tools/repo" conf integration)
+  if [[ -n $integration ]]; then merges=true; fi
+  if ((!dry_run)); then need_gh github; fi
+  scratch
+
+  args=(-X PATCH "repos/$slug" -F allow_squash_merge=true -F "allow_merge_commit=$merges" -F allow_rebase_merge=false
+    -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY -F delete_branch_on_merge=true)
+  if [[ -n $opt_description ]]; then args+=(-f "description=$opt_description"); fi
+  if [[ -n $opt_homepage ]]; then args+=(-f "homepage=$opt_homepage"); fi
+  gh_setting merging "${args[@]}"
+  if [[ -n $opt_topics ]]; then
+    args=(-X PUT "repos/$slug/topics")
+    for t in $opt_topics; do args+=(-f "names[]=$t"); done
+    gh_setting topics "${args[@]}"
+  fi
+
+  ruleset_json "$(cd "$root" && "$KIT/tools/repo" conf mainline)" "$integration" \
+    "$(cd "$root" && "$KIT/tools/repo" conf branching)" "$vis" >"$SCRATCH/ruleset.json"
+  id=""
+  if ((!dry_run)); then id=$(gh api "repos/$slug/rulesets" --jq '.[] | select(.name == "mainline") | .id' 2>/dev/null); fi
+  if [[ -n $id ]]; then
+    gh_setting ruleset -X PUT "repos/$slug/rulesets/$id" --input "$SCRATCH/ruleset.json"
+  else
+    gh_setting ruleset -X POST "repos/$slug/rulesets" --input "$SCRATCH/ruleset.json"
+  fi
+
+  if [[ $vis == public ]]; then
+    gh_setting private-vulnerability-reporting -X PUT "repos/$slug/private-vulnerability-reporting"
+    gh_setting dependabot-alerts -X PUT "repos/$slug/vulnerability-alerts"
+    gh_setting dependabot-security-updates -X PUT "repos/$slug/automated-security-fixes"
+    printf '%s\n' '{"security_and_analysis": {"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "enabled"}}}' \
+      >"$SCRATCH/security.json"
+    gh_setting push-protection -X PATCH "repos/$slug" --input "$SCRATCH/security.json"
+  fi
+}
+
+# the command line
+dir=""
+if [[ ${1:-} == -C ]]; then
+  [[ -n ${2:-} ]] || usage
+  dir=$2
+  shift 2
+fi
+cmd=${1:-}
+[[ -n $cmd ]] || usage
+shift
+positional=()
+dry_run=0
+opt_stack="" opt_visibility="" opt_description="" opt_topics="" opt_homepage=""
+for key in $OPTIONS; do
+  printf -v "opt_$key" '%s' ""
+  printf -v "has_$key" '%s' 0
+done
+while (($#)); do
+  case $1 in
+    --dry-run) dry_run=1 ;;
+    --*=*) set_opt "${1%%=*}" "${1#*=}" ;;
+    --*)
+      (($# >= 2)) || die "$1 needs a value"
+      set_opt "$1" "$2"
+      shift
+      ;;
+    *) positional+=("$1") ;;
+  esac
+  shift
+done
+
+case $cmd in
+  install) cmd_install ;;
+  setup) cmd_setup ;;
+  update) cmd_update ;;
+  status) cmd_status ;;
+  license) cmd_license ;;
+  gitignore) cmd_gitignore ;;
+  noreply) noreply ;;
+  github) cmd_github ;;
+  *) usage ;;
+esac

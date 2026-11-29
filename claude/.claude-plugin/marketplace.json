@@ -11,6 +11,11 @@
       "name": "godot",
       "source": "./godot",
       "description": "Godot on this machine: GDScript code intelligence from Godot's own language server, gdscript-formatter and Godot's parse check after each edit, and the godot-workflow skill"
+    },
+    {
+      "name": "repo",
+      "source": "./repo",
+      "description": "Professional repositories: /repo:new sets one up and /repo:adopt brings an existing one in (documents, community files, checks, git hooks, CI, GitHub settings); /repo:work and /repo:release keep it on its rules (feature branches, conventional commits, a hand-written changelog, semver releases); and a guard keeps Claude session links out of commits and pull requests"
     }
   ]
 }

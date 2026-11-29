@@ -1,0 +1,867 @@
+#!/usr/bin/env bash
+# tools/repo: this repository's rules. It comes from the repo plugin's kit, which replaces it on update,
+# so change it there, not here. It reads .github/repo.conf, and needs only bash (3.2 or newer), git,
+# sed, awk and grep.
+#
+#   tools/repo conf <key>               a setting from .github/repo.conf, or its default
+#   tools/repo subject-ok <subject>     whether a commit subject follows the rules
+#   tools/repo commit-msg <file>        the commit-msg hook: whether the message in file follows them
+#   tools/repo pre-push <remote> <url>  the pre-push hook: whether a push follows them (git's lines on stdin)
+#   tools/repo version                  the current version: the newest vX.Y.Z tag's, else the first
+#                                       version file's, else 0.0.0
+#   tools/repo next                     the next version, from the commits since that tag; nothing, and
+#                                       exit 1, when none of them calls for a release
+#   tools/repo read-version <file>      the version in a version file (its path from the repository's top)
+#   tools/repo write-version <file> <version>
+#   tools/repo release [version]        prepares a release: the changelog, the version files, the commit
+#                                       chore(release): X.Y.Z (on chore/release-X.Y.Z with feature branches)
+#   tools/repo publish                  tags the merged release vX.Y.Z, pushes the tag, and makes the
+#                                       GitHub release from its changelog section
+#   tools/repo changelog-section <version>  that release's entries in CHANGELOG.md
+#   tools/repo github-url               origin's address on GitHub, https://github.com/owner/name
+#   tools/repo check                    the repository's rules: versions that agree, a changelog entry
+#                                       for a branch's changes, and the branch's commit messages
+#   tools/repo lint-commits <revisions> those commits' messages that break the rules (git rev-list's
+#                                       arguments), one problem a line
+set -u
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+  echo "tools/repo: not in a git repository" >&2
+  exit 2
+}
+CONF=$root/.github/repo.conf
+DEFAULT_TYPES="feat fix perf refactor test docs build ci chore revert"
+SESSION_LINK='claude-session:|claude\.ai/code/session'
+# The kit's own subjects, which pass whatever types and scopes repo.conf lists: its releases, its own
+# changes to a repository, and Dependabot's updates (dependabot.yml gives them these prefixes)
+KIT_SUBJECTS='^(chore\((release|repo)\)|(ci|build)\((deps|deps-dev)\)): [^[:space:]]'
+
+die() {
+  printf 'tools/repo: %s\n' "$*" >&2
+  exit 1
+}
+
+# conf <key>: the setting from .github/repo.conf, without its comment, quotes or surrounding space; or
+# its default when it's missing or empty
+conf() {
+  local value="" line
+  if [[ -f $CONF ]]; then
+    line=$(tr -d '\r' <"$CONF" | grep -E "^[[:space:]]*$1[[:space:]]*=" | tail -n 1)
+    value=${line#*=}
+    value=${value%%#*}
+    value=$(printf '%s' "$value" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/')
+  fi
+  if [[ -z $value ]]; then
+    case $1 in
+      mainline) value=main ;;
+      branching) value=feature ;;
+      merge) value=claude ;;
+      changelog) value=manual ;;
+      release) value=kit ;;
+      audience) value=users ;;
+      types) value=$DEFAULT_TYPES ;;
+      visibility) value=private ;;
+      kit) value=0 ;;
+    esac
+  fi
+  printf '%s\n' "$value"
+}
+
+# alternatives <words>: the words as an extended regex alternation, a|b|c
+alternatives() { printf '%s\n' "$1" | awk '{ $1 = $1; gsub(/ /, "|"); print }'; }
+
+# subject_problem <subject>: what's wrong with a commit subject, or nothing
+subject_problem() {
+  local subject=$1 types scopes scope
+  case $subject in
+    "Merge "* | 'Revert "'* | "fixup! "* | "squash! "* | "amend! "*) return 0 ;;
+  esac
+  types=$(alternatives "$(conf types)")
+  scopes=$(conf scopes)
+  if [[ -n $scopes ]]; then scope="($(alternatives "$scopes"))"; else scope='[a-z0-9][a-z0-9._/-]*'; fi
+  if ! printf '%s\n' "$subject" | grep -Eq -e "$KIT_SUBJECTS" -e "^($types)(\\($scope\\))?!?: [^[:space:]]"; then
+    printf "the subject [%s] isn't 'type(scope): subject'. Types: %s." "$subject" "$(conf types)"
+    if [[ -n $scopes ]]; then printf ' Scopes (optional): %s.' "$scopes"; fi
+    printf ' A ! before the colon marks a breaking change.\n'
+  elif ((${#subject} > 100)); then
+    printf 'the subject is %d characters long; keep it to 100\n' "${#subject}"
+  fi
+}
+
+# check_message <text>: every problem with a commit message, as git keeps it: no carriage returns, no
+# comment lines, nothing from the scissors line on
+check_message() {
+  local text subject second
+  text=$(printf '%s\n' "$1" | tr -d '\r' | awk '/^# -+ >8 -+$/ { exit } !/^#/ { print }')
+  subject=$(printf '%s\n' "$text" | awk 'NF { print; exit }')
+  second=$(printf '%s\n' "$text" | awk 'seen { print; exit } NF { seen = 1 }')
+  subject_problem "$subject"
+  if [[ -n $second ]]; then echo "leave the line after the subject blank"; fi
+  if printf '%s\n' "$text" | grep -Eiq "$SESSION_LINK"; then
+    echo "the message holds a Claude session link (a Claude-Session trailer or a claude.ai/code/session URL): take it out"
+  fi
+}
+
+# email_problem <email>: what's wrong with an author email, when this clone asks for a no-reply one
+email_problem() {
+  [[ $(git config --bool repo.requireNoreply 2>/dev/null) == true ]] || return 0
+  case $1 in
+    *@users.noreply.github.com) ;;
+    *) echo "the author email <$1> isn't a GitHub no-reply address: set it with git config user.email <id>+<login>@users.noreply.github.com" ;;
+  esac
+}
+
+# report <prefix> <problems>: prints each problem; fails when there are any
+report() {
+  [[ -n $2 ]] || return 0
+  printf '%s\n' "$2" | sed "s/^/$1: /" >&2
+  return 1
+}
+
+# is_zero <oid>: whether an object id is git's all-zero one, which stands for no object
+is_zero() {
+  case $1 in
+    "" | *[!0]*) return 1 ;;
+  esac
+}
+
+# protected <branch>: whether the branch is the mainline or the integration branch
+protected() {
+  local integration
+  integration=$(conf integration)
+  [[ $1 == "$(conf mainline)" || (-n $integration && $1 == "$integration") ]]
+}
+
+# commit_problems <rev-list arguments>: every problem with those commits by the commit-msg rules, one
+# per line, each after the commit's short id
+commit_problems() {
+  local rev
+  for rev in $(git rev-list "$@"); do
+    {
+      check_message "$(git log -1 --format=%B "$rev")"
+      email_problem "$(git log -1 --format=%ae "$rev")"
+    } | sed "s/^/$(git rev-parse --short "$rev"): /"
+  done
+}
+
+# lint_commits <rev-list arguments>: every problem with those commits' messages, one per line, each
+# after the commit's short id; returns 2 when git can't list the commits
+lint_commits() {
+  local revs rev
+  revs=$(git rev-list "$@") || return 2
+  for rev in $revs; do
+    check_message "$(git log -1 --format=%B "$rev")" | sed "s/^/$(git rev-parse --short "$rev"): /"
+  done
+}
+
+cmd_subject_ok() { report subject "$(subject_problem "${1:-}")"; }
+
+cmd_commit_msg() {
+  local file=${1:-} problems email
+  [[ -f $file ]] || die "commit-msg: no message file"
+  email=$(git var GIT_AUTHOR_IDENT 2>/dev/null | sed -n 's/.*<\(.*\)>.*/\1/p')
+  problems=$(check_message "$(cat "$file")")
+  problems=$problems${problems:+$'\n'}$(email_problem "$email")
+  problems=$(printf '%s\n' "$problems" | sed '/^$/d')
+  report commit-msg "$problems"
+}
+
+# cmd_pre_push <remote>: reads git's pre-push lines, <local ref> <local oid> <remote ref> <remote oid>
+cmd_pre_push() {
+  local remote=${1:-origin} problems="" local_oid remote_ref remote_oid branch commit
+  while read -r _ local_oid remote_ref remote_oid; do
+    [[ -n ${remote_oid:-} ]] || continue
+    branch=""
+    case $remote_ref in refs/heads/*) branch=${remote_ref#refs/heads/} ;; esac
+    if [[ -n $branch ]] && protected "$branch"; then
+      if is_zero "$local_oid"; then
+        problems+="$branch can't be deleted"$'\n'
+        continue
+      fi
+      if [[ $(conf branching) == feature ]] && ! is_zero "$remote_oid"; then
+        problems+="$branch only takes changes through pull requests: push your work on a branch (type/short-name) and open one"$'\n'
+        continue
+      fi
+    fi
+    if is_zero "$local_oid"; then continue; fi
+    commit=$(git rev-parse --verify -q "$local_oid^{commit}") || continue
+    # the commits the remote lacks: past what it has, or past every branch of it this clone knows
+    if ! is_zero "$remote_oid" && git cat-file -e "$remote_oid^{commit}" 2>/dev/null; then
+      problems+=$(commit_problems "$remote_oid..$commit")$'\n'
+    else
+      problems+=$(commit_problems "$commit" --not --remotes="$remote")$'\n'
+    fi
+  done
+  report pre-push "$(printf '%s' "$problems" | sed '/^$/d')"
+}
+
+# --- versions -------------------------------------------------------------------------------------
+
+# valid_version <version>: whether it's X.Y.Z, without leading zeros
+valid_version() {
+  local re='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+  [[ $1 =~ $re ]]
+}
+
+# at_root <path>: the path, from the repository's top when it's relative
+at_root() {
+  case $1 in
+    /*) printf '%s\n' "$1" ;;
+    *) printf '%s\n' "$root/$1" ;;
+  esac
+}
+
+# The awk behind kv. Variables: mode, sect (the [section] to look in, "" before the first one, "*" any),
+# key (a regex without special characters), val, anchor. A key's value is a quoted string, "" or ''.
+KV_AWK=$(
+  cat <<'EOF'
+BEGIN { sq = sprintf("%c", 39); cur = ""; found = 0; inserted = 0 }
+function header(line,   h) {
+  h = line
+  sub(/\r$/, "", h)
+  if (h !~ /^[ \t]*\[/) return 0
+  sub(/^[ \t]*\[+[ \t]*/, "", h)
+  sub(/[ \t]*\]+[ \t]*(#.*)?$/, "", h)
+  cur = h
+  return 1
+}
+# value(line): whether line gives key a quoted value; sets vs and vl, where the value starts and its length
+function value(line,   rest, c, q) {
+  if (!match(line, "^[ \t]*" key "[ \t]*=[ \t]*[\"" sq "]")) return 0
+  q = substr(line, RLENGTH, 1)
+  rest = substr(line, RLENGTH + 1)
+  c = index(rest, q)
+  if (c == 0) return 0
+  vs = RLENGTH + 1
+  vl = c - 1
+  return 1
+}
+{
+  line = $0
+  if (header(line)) {
+    if (mode == "insert") {
+      print line
+      if (!inserted && cur == sect && anchor == "") { print key "=\"" val "\""; inserted = 1 }
+      next
+    }
+  } else if ((sect == "*" || cur == sect) && (mode ~ /all$/ || !found) && value(line)) {
+    found = 1
+    if (mode == "get") { print substr(line, vs, vl); exit }
+    if (mode == "getall") print substr(line, vs, vl)
+    if (mode ~ /^set/) line = substr(line, 1, vs - 1) val substr(line, vs + vl)
+  }
+  if (mode == "insert") {
+    print line
+    if (!inserted && cur == sect && anchor != "" && match(line, "^[ \t]*" anchor "[ \t]*=")) {
+      print key "=\"" val "\""
+      inserted = 1
+    }
+  } else if (mode ~ /^set/) print line
+}
+END {
+  if (mode == "insert") {
+    if (!inserted) { print ""; print "[" sect "]"; print ""; print key "=\"" val "\"" }
+    exit 0
+  }
+  if (!found) exit 3
+}
+EOF
+)
+
+# kv <mode> <file> <section> <key> [value] [anchor]: reads or writes a key = "value" line of an ini or
+# TOML file. Modes: get (the first value in the section), getall (every value), set (the first),
+# setall (every one), insert (adds key="value" to the section, after the anchor key's line, or after its
+# header when the anchor is empty; adds the section when there's none). Fails, changing nothing, when
+# the key isn't there.
+kv() {
+  local mode=$1 file=$2 tmp status
+  case $mode in
+    get | getall) awk -v mode="$mode" -v sect="$3" -v key="$4" "$KV_AWK" "$file" ;;
+    *)
+      tmp=$(mktemp "${TMPDIR:-/tmp}/tools-repo.XXXXXX") || return 1
+      awk -v mode="$mode" -v sect="$3" -v key="$4" -v val="${5:-}" -v anchor="${6:-}" "$KV_AWK" "$file" >"$tmp"
+      status=$?
+      if ((status == 0)); then cat "$tmp" >"$file"; fi
+      rm -f "$tmp"
+      return "$status"
+      ;;
+  esac
+}
+
+# The awk behind json_version: the first "version": "..." pair. Variables: mode (get or set), val.
+JSON_AWK=$(
+  cat <<'EOF'
+!found && match($0, /"version"[ \t]*:[ \t]*"[^"]*"/) {
+  found = 1
+  m = substr($0, RSTART, RLENGTH)
+  pre = substr($0, 1, RSTART - 1)
+  post = substr($0, RSTART + RLENGTH)
+  v = m
+  sub(/^"version"[ \t]*:[ \t]*"/, "", v)
+  sub(/"$/, "", v)
+  if (mode == "get") { print v; exit }
+  sub(/"[^"]*"$/, "", m)
+  $0 = pre m "\"" val "\"" post
+}
+mode == "set" { print }
+END { if (!found) exit 3 }
+EOF
+)
+
+# json_version <get|set> <file> [value]
+json_version() {
+  local tmp status
+  if [[ $1 == get ]]; then
+    awk -v mode=get "$JSON_AWK" "$2"
+    return
+  fi
+  tmp=$(mktemp "${TMPDIR:-/tmp}/tools-repo.XXXXXX") || return 1
+  awk -v mode=set -v val="$3" "$JSON_AWK" "$2" >"$tmp"
+  status=$?
+  if ((status == 0)); then cat "$tmp" >"$2"; fi
+  rm -f "$tmp"
+  return "$status"
+}
+
+PRESET_KEYS="application/file_version application/product_version application/short_version application/version"
+
+# presets_version <file>: the one version export_presets.cfg's presets hold (X.Y.Z.W read as X.Y.Z)
+presets_version() {
+  local key values
+  values=$(for key in $PRESET_KEYS; do kv getall "$1" '*' "$key"; done |
+    awk -F. 'NF { print $1 "." $2 "." $3 }' | sort -u)
+  case $(printf '%s' "$values" | grep -c .) in
+    0) return 1 ;;
+    1) printf '%s\n' "$values" ;;
+    *) die "export_presets.cfg holds different versions: $(printf '%s' "$values" | tr '\n' ' ')" ;;
+  esac
+}
+
+# read_version <file>: the version a version file holds, or fails saying why
+read_version() {
+  local file=$1 path value
+  path=$(at_root "$file")
+  case ${file##*/} in
+    Cargo.toml | pyproject.toml | project.godot | export_presets.cfg | package.json | VERSION) ;;
+    *) die "doesn't know how to read $file" ;;
+  esac
+  [[ -f $path ]] || die "no $file"
+  case ${file##*/} in
+    Cargo.toml) value=$(kv get "$path" package version || kv get "$path" workspace.package version) ;;
+    pyproject.toml) value=$(kv get "$path" project version || kv get "$path" tool.poetry version) ;;
+    project.godot) value=$(kv get "$path" application config/version) ;;
+    export_presets.cfg) value=$(presets_version "$path") || exit 1 ;;
+    package.json) value=$(json_version get "$path") ;;
+    VERSION) value=$(tr -d '\r' <"$path" | awk 'NF { print $1; exit }') ;;
+  esac
+  [[ -n $value ]] || die "no version in $file"
+  printf '%s\n' "$value"
+}
+
+# write_version <file> <version>: puts the version in a version file
+write_version() {
+  local file=$1 version=$2 path key anchor="" wrote=0
+  path=$(at_root "$file")
+  valid_version "$version" || die "[$version] isn't a version: X.Y.Z"
+  case ${file##*/} in
+    Cargo.toml | pyproject.toml | project.godot | export_presets.cfg | package.json | VERSION) ;;
+    *) die "doesn't know how to write $file" ;;
+  esac
+  [[ -f $path ]] || die "no $file"
+  case ${file##*/} in
+    Cargo.toml) kv set "$path" package version "$version" || kv set "$path" workspace.package version "$version" ;;
+    pyproject.toml) kv set "$path" project version "$version" || kv set "$path" tool.poetry version "$version" ;;
+    project.godot)
+      if ! kv set "$path" application config/version "$version"; then
+        if kv get "$path" application config/name >/dev/null; then anchor=config/name; fi
+        kv insert "$path" application config/version "$version" "$anchor"
+      fi
+      ;;
+    export_presets.cfg)
+      for key in $PRESET_KEYS; do
+        case $key in
+          */file_version | */product_version) kv setall "$path" '*' "$key" "$version.0" && wrote=1 ;;
+          *) kv setall "$path" '*' "$key" "$version" && wrote=1 ;;
+        esac
+      done
+      ((wrote))
+      ;;
+    package.json) json_version set "$path" "$version" ;;
+    VERSION) printf '%s\n' "$version" >"$path" ;;
+  esac || die "no version in $file to change"
+}
+
+# newest_tag: the newest vX.Y.Z tag reachable from HEAD, or nothing
+newest_tag() {
+  git tag --merged HEAD --sort=-v:refname --list 'v*' 2>/dev/null |
+    grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | head -n 1
+}
+
+# current_version: the newest tag's version, else the first version file's, else 0.0.0
+current_version() {
+  local tag file
+  tag=$(newest_tag)
+  if [[ -n $tag ]]; then
+    printf '%s\n' "${tag#v}"
+    return
+  fi
+  file=$(conf version_files | awk '{ print $1 }')
+  if [[ -n $file ]]; then
+    read_version "$file"
+    return
+  fi
+  echo 0.0.0
+}
+
+# The awk behind next: reads git log --format='%s%n%b%x1e' and prints the largest change it holds:
+# 3 breaking, 2 a feature, 1 a fix or speed-up, 0 nothing to release
+BUMP_AWK=$(
+  cat <<'EOF'
+BEGIN { RS = "\036"; level = 0 }
+{
+  sub(/^\n+/, "")
+  n = split($0, line, "\n")
+  s = line[1]
+  if (s !~ /^[a-z]+(\([^)]*\))?!?: /) next
+  type = s
+  sub(/[(!:].*/, "", type)
+  breaking = (s ~ /^[a-z]+(\([^)]*\))?!: /)
+  for (i = 2; i <= n && !breaking; i++) if (line[i] ~ /^BREAKING[ -]CHANGE:/) breaking = 1
+  if (breaking) level = 3
+  else if (type == "feat" && level < 2) level = 2
+  else if ((type == "fix" || type == "perf") && level < 1) level = 1
+}
+END { print level }
+EOF
+)
+
+cmd_next() {
+  local current tag level major minor patch
+  current=$(current_version) || exit 1
+  valid_version "$current" || die "the current version [$current] isn't X.Y.Z"
+  tag=$(newest_tag)
+  level=$(git log --format='%s%n%b%x1e' ${tag:+"$tag..HEAD"} 2>/dev/null | awk "$BUMP_AWK")
+  case ${level:-0} in 0) exit 1 ;; esac
+  IFS=. read -r major minor patch <<<"$current"
+  if [[ $current == 0.0.0 ]]; then
+    echo 0.1.0
+  elif ((major == 0)); then
+    if ((level >= 2)); then echo "0.$((minor + 1)).0"; else echo "0.$minor.$((patch + 1))"; fi
+  else
+    case $level in
+      3) echo "$((major + 1)).0.0" ;;
+      2) echo "$major.$((minor + 1)).0" ;;
+      *) echo "$major.$minor.$((patch + 1))" ;;
+    esac
+  fi
+}
+
+# --- releases -------------------------------------------------------------------------------------
+
+# version_gt <a> <b>: whether version a is above version b
+version_gt() {
+  local a1 a2 a3 b1 b2 b3
+  IFS=. read -r a1 a2 a3 <<<"$1"
+  IFS=. read -r b1 b2 b3 <<<"$2"
+  ((a1 > b1 || (a1 == b1 && (a2 > b2 || (a2 == b2 && a3 > b3)))))
+}
+
+# github_url: origin's address on GitHub, https://github.com/owner/name; fails for any other remote
+github_url() {
+  local url
+  url=$(git remote get-url origin 2>/dev/null) || return 1
+  case $url in
+    git@github.com:*) url=${url#git@github.com:} ;;
+    ssh://git@github.com/*) url=${url#ssh://git@github.com/} ;;
+    https://github.com/* | https://www.github.com/* | http://github.com/* | http://www.github.com/*) url=${url#*github.com/} ;;
+    https://*@github.com/*) url=${url#*@github.com/} ;;
+    *) return 1 ;;
+  esac
+  url=${url%/}
+  url=${url%.git}
+  [[ $url == */* ]] || return 1
+  printf 'https://github.com/%s\n' "$url"
+}
+
+# scratch: makes SCRATCH a temporary folder, removed when tools/repo exits (call it outside $(...))
+scratch() {
+  SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/tools-repo.XXXXXX") || exit 1
+  trap 'rm -rf "$SCRATCH"' EXIT
+}
+
+# branch_here: the branch checked out, or nothing on a detached HEAD
+branch_here() { git symbolic-ref -q --short HEAD; }
+
+# up_to_date <branch>: whether HEAD has everything origin's copy of the branch had at the last fetch
+up_to_date() {
+  git rev-parse -q --verify "refs/remotes/origin/$1" >/dev/null || return 0
+  git merge-base --is-ancestor "refs/remotes/origin/$1" HEAD
+}
+
+# ready_to_release <command>: refuses unless the repository releases with the kit, from a clean,
+# up-to-date mainline
+ready_to_release() {
+  local mainline here
+  [[ $(conf release) == kit ]] ||
+    die "$1: this repository releases its own way (release=$(conf release) in .github/repo.conf): CONTRIBUTING.md says how"
+  [[ $(conf changelog) == manual ]] ||
+    die "$1: this repository's changelog is generated (changelog=$(conf changelog) in .github/repo.conf): CONTRIBUTING.md says how it releases"
+  [[ -z $(git status --porcelain --untracked-files=no) ]] ||
+    die "$1: the working tree has uncommitted changes: commit or stash them first"
+  mainline=$(conf mainline)
+  here=$(branch_here)
+  if [[ $here != "$mainline" ]]; then
+    if [[ $1 == publish ]]; then
+      die "publish runs on $mainline, once the release is merged: switch to $mainline and pull"
+    fi
+    die "release: a release starts on $mainline, not on ${here:-a detached HEAD}"
+  fi
+  up_to_date "$mainline" || die "$1: $mainline is behind origin/$mainline: pull it first"
+  [[ -f $root/CHANGELOG.md ]] || die "$1: there's no CHANGELOG.md"
+}
+
+# newest_release: the newest ## [X.Y.Z] in CHANGELOG.md, or nothing
+newest_release() {
+  [[ -f $root/CHANGELOG.md ]] || return 0
+  tr -d '\r' <"$root/CHANGELOG.md" |
+    awk '/^## \[[0-9]+\.[0-9]+\.[0-9]+\]/ { sub(/^## \[/, ""); sub(/\].*/, ""); print; exit }'
+}
+
+# changelog_section <version>: that release's entries in CHANGELOG.md; fails when there's no such release
+changelog_section() {
+  [[ -f $root/CHANGELOG.md ]] || return 1
+  tr -d '\r' <"$root/CHANGELOG.md" | awk -v h="## [$1]" '
+    found && (/^## / || /^\[[^]]+\]: /) { exit }
+    found { line[++n] = $0 }
+    index($0, h) == 1 { found = 1 }
+    END {
+      if (!found) exit 1
+      a = 1; while (a <= n && line[a] !~ /[^ \t]/) a++
+      b = n; while (b >= a && line[b] !~ /[^ \t]/) b--
+      for (i = a; i <= b; i++) print line[i]
+    }'
+}
+
+# The awk behind release: moves the entries under ## [Unreleased] into a new ## [version] - date
+# section, dropping empty ### groups. Exits 4 without an [Unreleased] section, 5 when it has no entries.
+RELEASE_AWK=$(
+  cat <<'EOF'
+BEGIN { state = 0; ns = 0; head[0] = ""; n[0] = 0 }
+function collect(line) {
+  if (line ~ /^### /) { ns++; head[ns] = line; n[ns] = 0; return }
+  n[ns]++
+  body[ns, n[ns]] = line
+}
+function flush(trailing,   k, j, a, b, groups, block) {
+  groups = 0
+  block = ""
+  for (k = 0; k <= ns; k++) {
+    a = 0
+    for (j = 1; j <= n[k]; j++) if (body[k, j] ~ /[^ \t]/) { if (!a) a = j; b = j }
+    if (!a) continue
+    if (groups++) block = block "\n"
+    if (head[k] != "") block = block head[k] "\n\n"
+    for (j = a; j <= b; j++) block = block body[k, j] "\n"
+  }
+  if (!groups) { failed = 5; exit 5 }
+  print ""
+  print "## [" version "] - " date
+  print ""
+  printf "%s", block
+  if (trailing) print ""
+}
+state == 0 {
+  print
+  if ($0 ~ /^## \[Unreleased\][ \t]*$/) state = 1
+  next
+}
+state == 1 {
+  if ($0 ~ /^## / || $0 ~ /^\[[^]]+\]: /) { flush(1); state = 2; print; next }
+  collect($0)
+  next
+}
+{ print }
+END {
+  if (failed) exit failed
+  if (state == 0) exit 4
+  if (state == 1) flush(0)
+}
+EOF
+)
+
+# The awk behind release's links: points [Unreleased] past the new release and adds the release's own
+# link under it. Variables: base (https://github.com/owner/name), version, prev (the release before).
+LINKS_AWK=$(
+  cat <<'EOF'
+{ line[++nl] = $0 }
+END {
+  ul = "[Unreleased]: " base "/compare/v" version "...HEAD"
+  rl = "[" version "]: " (prev != "" ? base "/compare/v" prev "...v" version : base "/releases/tag/v" version)
+  for (i = 1; i <= nl; i++) if (line[i] ~ /^\[Unreleased\]: /) { u = i; break }
+  if (!u) for (i = 1; i <= nl; i++) if (line[i] ~ /^\[[0-9]+\.[0-9]+\.[0-9]+\]: /) { v = i; break }
+  for (i = 1; i <= nl; i++) {
+    if (index(line[i], "[" version "]: ") == 1) continue
+    if (i == u) { print ul; print rl; continue }
+    if (i == v) { print ul; print rl }
+    print line[i]
+  }
+  if (!u && !v) {
+    if (nl && line[nl] != "") print ""
+    print ul
+    print rl
+  }
+}
+EOF
+)
+
+cmd_release() {
+  local version=${1:-} current tag prev base tmp crlf=0 f i status branch="" files
+  ready_to_release release
+  current=$(current_version) || exit 1
+  valid_version "$current" || die "release: the current version [$current] isn't X.Y.Z"
+  if [[ -n $version ]]; then
+    valid_version "$version" || die "release: [$version] isn't a version: X.Y.Z"
+    version_gt "$version" "$current" || die "release: $version isn't above the current version, $current"
+  elif ! version=$(cmd_next); then
+    tag=$(newest_tag)
+    die "release: no release is due: nothing since ${tag:-the first commit} is a feat, fix, perf or breaking change. To release anyway, give the version: tools/repo release X.Y.Z"
+  fi
+  if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then die "release: v$version is tagged already"; fi
+  if [[ $(conf branching) == feature ]]; then
+    branch=chore/release-$version
+    if git rev-parse -q --verify "refs/heads/$branch" >/dev/null; then die "release: $branch exists already"; fi
+  fi
+
+  # everything is written to temporary files first, and put in place once all of it has worked
+  scratch
+  tmp=$SCRATCH
+  if grep -q "$(printf '\r')" "$root/CHANGELOG.md"; then crlf=1; fi
+  tr -d '\r' <"$root/CHANGELOG.md" >"$tmp/in"
+  if awk -v h="## [$version]" 'index($0, h) == 1 { f = 1 } END { exit !f }' "$tmp/in"; then
+    die "release: CHANGELOG.md has a $version section already"
+  fi
+  awk -v version="$version" -v date="$(date +%F)" "$RELEASE_AWK" "$tmp/in" >"$tmp/out"
+  status=$?
+  case $status in
+    0) ;;
+    4) die "release: CHANGELOG.md has no ## [Unreleased] section to release" ;;
+    5) die "release: there's nothing under ## [Unreleased] in CHANGELOG.md: add the entries this release brings" ;;
+    *) die "release: couldn't read CHANGELOG.md" ;;
+  esac
+  if base=$(github_url); then
+    prev=$(awk '/^## \[Unreleased\]/ { u = 1; next } u && /^## \[[0-9]+\.[0-9]+\.[0-9]+\]/ { sub(/^## \[/, ""); sub(/\].*/, ""); print; exit }' "$tmp/in")
+    awk -v base="$base" -v version="$version" -v prev="$prev" "$LINKS_AWK" "$tmp/out" >"$tmp/links"
+    mv "$tmp/links" "$tmp/out"
+  fi
+  if ((crlf)); then
+    awk '{ printf "%s\r\n", $0 }' "$tmp/out" >"$tmp/crlf"
+    mv "$tmp/crlf" "$tmp/out"
+  fi
+  i=0
+  for f in $(conf version_files); do
+    i=$((i + 1))
+    mkdir "$tmp/$i"
+    [[ -f $(at_root "$f") ]] || die "release: version_files names $f, which isn't there"
+    git -C "$root" ls-files --error-unmatch -- "$f" >/dev/null 2>&1 ||
+      die "release: version_files names $f, which git doesn't track, so the release commit couldn't carry it: commit it, or take it out of version_files in .github/repo.conf"
+    cp "$(at_root "$f")" "$tmp/$i/${f##*/}"
+    write_version "$tmp/$i/${f##*/}" "$version"
+  done
+
+  if [[ -n $branch ]]; then git switch -q -c "$branch" || die "release: couldn't make the branch $branch"; fi
+  cat "$tmp/out" >"$root/CHANGELOG.md"
+  files=(CHANGELOG.md)
+  i=0
+  for f in $(conf version_files); do
+    i=$((i + 1))
+    cat "$tmp/$i/${f##*/}" >"$(at_root "$f")"
+    files+=("$f")
+  done
+  if ! git -C "$root" add -- "${files[@]}" || ! git -C "$root" commit -q -m "chore(release): $version"; then
+    git -C "$root" checkout -q HEAD -- "${files[@]}"
+    if [[ -n $branch ]]; then
+      git switch -q "$(conf mainline)"
+      git branch -q -D "$branch"
+    fi
+    die "release: the commit didn't go through, so nothing has changed"
+  fi
+  printf '%s\n' "$version"
+}
+
+cmd_publish() {
+  local version f found tmp base commit
+  ready_to_release publish
+  version=$(newest_release)
+  [[ -n $version ]] || die "publish: CHANGELOG.md has no release yet: tools/repo release makes one"
+  if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+    die "publish: $version, CHANGELOG.md's newest release, is tagged already: pull $(conf mainline) if the next one has been merged"
+  fi
+  for f in $(conf version_files); do
+    found=$(read_version "$f") || exit 1
+    [[ $found == "$version" ]] || die "publish: $f holds $found, not $version"
+  done
+  # the tag goes on the release's own commit, the one that added its heading: whatever merged after it
+  # belongs to the next release
+  commit=$(git log -1 --format=%H -S"## [$version]" -- CHANGELOG.md)
+  [[ -n $commit ]] || die "publish: no commit on $(conf mainline) adds ## [$version] to CHANGELOG.md"
+  scratch
+  tmp=$SCRATCH/notes
+  changelog_section "$version" >"$tmp"
+  git tag -a "v$version" -m "$version" "$commit" || die "publish: couldn't tag v$version"
+  if ! git push -q origin "v$version"; then
+    git tag -d "v$version" >/dev/null
+    die "publish: couldn't push v$version, so it isn't tagged"
+  fi
+  echo "publish: tagged v$version on $(git log -1 --format='%h %s' "$commit"), and pushed it" >&2
+  if base=$(github_url); then
+    if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+      gh release create "v$version" --title "$version" --notes-file "$tmp" --verify-tag >&2 ||
+        die "publish: v$version is pushed, but the GitHub release failed: gh release create v$version --title $version --notes-file <its changelog section>"
+    else
+      echo "publish: gh isn't signed in, so make the GitHub release by hand: $base/releases/new?tag=v$version" >&2
+    fi
+  fi
+  printf '%s\n' "$version"
+}
+
+# --- checks ---------------------------------------------------------------------------------------
+
+# check_base: what this branch is compared with: origin/$GITHUB_BASE_REF in a pull request's CI, else
+# origin's copy of the integration branch or the mainline, else the local one; fails when that isn't
+# there or shares no history with HEAD (a shallow clone)
+check_base() {
+  local target ref
+  if [[ -n ${GITHUB_BASE_REF:-} ]]; then
+    ref=origin/$GITHUB_BASE_REF
+  else
+    target=$(conf integration)
+    target=${target:-$(conf mainline)}
+    ref=$target
+    if git rev-parse -q --verify "refs/remotes/origin/$target" >/dev/null; then ref=origin/$target; fi
+  fi
+  git rev-parse -q --verify "$ref^{commit}" >/dev/null || return 1
+  git merge-base "$ref" HEAD >/dev/null 2>&1 || return 1
+  printf '%s\n' "$ref"
+}
+
+# unreleased_at <revision>: the lines under ## [Unreleased] in CHANGELOG.md at that revision
+unreleased_at() {
+  git show "$1:CHANGELOG.md" 2>/dev/null | tr -d '\r' | awk '
+    on && (/^## / || /^\[[^]]+\]: /) { exit }
+    on && NF { print }
+    /^## \[Unreleased\]/ { on = 1 }'
+}
+
+# under_changelog_paths: the file names on stdin that changelog_paths covers (an entry ending in / is a
+# folder, any other an exact path)
+under_changelog_paths() {
+  local paths file entry
+  paths=$(conf changelog_paths)
+  [[ -n $paths ]] || return 0
+  while IFS= read -r file; do
+    for entry in $paths; do
+      case $entry in
+        */) if [[ $file == "$entry"* ]]; then printf '%s\n' "$file" && break; fi ;;
+        *) if [[ $file == "$entry" ]]; then printf '%s\n' "$file" && break; fi ;;
+      esac
+    done
+  done
+}
+
+# version_problems: version files that can't be read or disagree, with each other, with CHANGELOG.md's
+# newest release, or with a newer tag
+version_problems() {
+  local f v first="" listed="" disagree=0 heading tag
+  for f in $(conf version_files); do
+    if ! v=$(read_version "$f" 2>&1); then
+      echo "versions: ${v#tools/repo: }"
+      disagree=1
+      continue
+    fi
+    listed+="$f $v, "
+    if [[ -z $first ]]; then first=$v; elif [[ $v != "$first" ]]; then disagree=1; fi
+  done
+  if ((disagree)) && [[ -n $listed ]]; then echo "versions: the version files disagree: ${listed%, }"; fi
+  heading=$(newest_release)
+  [[ -n $heading ]] || return 0
+  if ((!disagree)) && [[ -n $first && $first != "$heading" ]]; then
+    echo "versions: the version files hold $first, but CHANGELOG.md's newest release is $heading"
+  fi
+  tag=$(newest_tag)
+  if [[ -n $tag ]] && version_gt "${tag#v}" "$heading"; then
+    echo "versions: $tag is tagged, but CHANGELOG.md's newest release is $heading"
+  fi
+}
+
+# branch_problems <base>: a branch's changes under changelog_paths with nothing new under
+# [Unreleased], and its commits that break the commit rules
+branch_problems() {
+  local base=$1 branch changed count applies=0
+  if [[ -n ${GITHUB_BASE_REF:-} ]]; then
+    applies=1 # a pull request's head is a branch to check, whatever it's called (a fork's main, say)
+  else
+    branch=$(branch_here)
+    branch=${branch:-${GITHUB_REF_NAME:-}}
+    if [[ -z $branch ]]; then
+      echo "skipped: changelog (a detached HEAD, which isn't a branch)" >&2
+    elif [[ $branch != "$(conf mainline)" && $branch != "$(conf integration)" ]]; then
+      applies=1
+    fi
+  fi
+  if [[ $(conf changelog) == manual ]] && ((applies)); then
+    changed=$(git diff --name-only "$base...HEAD" | under_changelog_paths)
+    if [[ -n $changed && $(unreleased_at "$(git merge-base "$base" HEAD)") == "$(unreleased_at HEAD)" ]]; then
+      count=$(printf '%s\n' "$changed" | grep -c .)
+      printf 'changelog: this branch changes %s' "$(printf '%s\n' "$changed" | head -n 1)"
+      if ((count > 1)); then printf ' (and %d more)' $((count - 1)); fi
+      printf ' but adds nothing under ## [Unreleased] in CHANGELOG.md\n'
+    fi
+  fi
+  lint_commits "$base..HEAD" | sed 's/^/commits: /'
+}
+
+cmd_check() {
+  local problems base
+  problems=$(version_problems)
+  if base=$(check_base); then
+    problems+=${problems:+$'\n'}$(branch_problems "$base")
+  else
+    printf 'skipped: %s (no base to compare with)\n' changelog commits >&2
+  fi
+  problems=$(printf '%s\n' "$problems" | sed '/^$/d')
+  [[ -z $problems ]] || {
+    printf '%s\n' "$problems" >&2
+    exit 1
+  }
+}
+
+case ${1:-} in
+  conf) conf "${2:?usage: tools/repo conf <key>}" ;;
+  check) cmd_check ;;
+  lint-commits)
+    shift
+    if ! problems=$(lint_commits "$@"); then
+      printf "tools/repo: lint-commits: git can't list the commits in %s\n" "$*" >&2
+      exit 2
+    fi
+    if [[ -n $problems ]]; then
+      printf '%s\n' "$problems"
+      exit 1
+    fi
+    ;;
+  release) cmd_release "${2:-}" ;;
+  publish) cmd_publish ;;
+  changelog-section) changelog_section "${2:?usage: tools/repo changelog-section <version>}" ;;
+  github-url) github_url ;;
+  version) current_version ;;
+  next) cmd_next ;;
+  read-version) read_version "${2:?usage: tools/repo read-version <file>}" ;;
+  write-version) write_version "${2:?usage: tools/repo write-version <file> <version>}" "${3:?usage: tools/repo write-version <file> <version>}" ;;
+  subject-ok) cmd_subject_ok "${2:-}" ;;
+  commit-msg) cmd_commit_msg "${2:-}" ;;
+  pre-push) cmd_pre_push "${2:-origin}" ;;
+  *)
+    sed -n '2,/^set -u/p' "$0" | sed -e '/^set -u/d' -e 's/^# \{0,1\}//' >&2
+    exit 2
+    ;;
+esac

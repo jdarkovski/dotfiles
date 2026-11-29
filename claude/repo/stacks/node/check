@@ -1,0 +1,5 @@
+# the package manager the lockfile names
+pm=npm
+if [[ -f pnpm-lock.yaml ]]; then pm=pnpm; elif [[ -f yarn.lock ]]; then pm=yarn; elif [[ -f bun.lock || -f bun.lockb ]]; then pm=bun; fi
+run lint "$pm" run lint
+run test "$pm" test

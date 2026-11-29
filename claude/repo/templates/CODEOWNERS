@@ -1,0 +1,3 @@
+# repo-kit: .github/CODEOWNERS, public repositories only. Fill the owner's GitHub login, and delete this note.
+# Every file is the owner's, so a pull request from outside asks for their review.
+* @{{owner}}

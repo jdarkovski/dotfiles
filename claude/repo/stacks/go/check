@@ -1,0 +1,12 @@
+# gofmt_clean: gofmt -l lists the files it would change, and must list none
+gofmt_clean() {
+  local files
+  files=$(gofmt -l .)
+  [[ -z $files ]] || {
+    printf 'not formatted with gofmt:\n%s\n' "$files"
+    return 1
+  }
+}
+run format gofmt_clean
+run vet go vet ./...
+run test go test ./...

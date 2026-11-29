@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# tests/run [file...]: the repo plugin's tests. Runs every test_* function in tests/test_*.sh (or in the
+# files given), each in its own bash, with set -e, in a fresh temporary folder, and with no global or
+# system git config. Prints PASS or FAIL for each, and exits 1 when any failed.
+set -u
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
+files=("$@")
+if ((${#files[@]} == 0)); then files=("$here"/test_*.sh); fi
+failed=0 count=0
+for file in "${files[@]}"; do
+  [[ $file == */* ]] || file=$here/$file
+  tests=$(bash -c 'source "$1"; source "$2"; declare -F' _ "$here/lib.sh" "$file" | awk '$3 ~ /^test_/ { print $3 }')
+  for t in $tests; do
+    count=$((count + 1))
+    tmp=$(mktemp -d)
+    if out=$(cd "$tmp" && bash -ec 'source "$1"; source "$2"; "$3"' _ "$here/lib.sh" "$file" "$t" 2>&1 </dev/null); then
+      printf 'PASS  %s\n' "$t"
+    else
+      printf 'FAIL  %s\n' "$t"
+      printf '%s\n' "$out" | tail -n 20 | sed 's/^/      /'
+      failed=1
+    fi
+    rm -rf "$tmp"
+  done
+done
+if ((failed)); then echo "$count tests: some failed"; else echo "$count tests: all passed"; fi
+exit "$failed"

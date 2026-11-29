@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# pre-push: refuses a push that breaks this repository's rules (tools/repo pre-push), runs its checks
+# (tools/check) and its own pre-push.local, when it has one, and then hands the push to Git LFS when the
+# repository keeps files in it
+root=$(git rev-parse --show-toplevel) || exit 1
+pushed=$(cat) # git's lines on stdin, one for each ref pushed: each step below reads them
+replay() { if [[ -n $pushed ]]; then printf '%s\n' "$pushed"; fi; }
+
+replay | "$root/tools/repo" pre-push "$@" || exit 1
+if [[ -f $root/tools/check ]]; then "$root/tools/check" </dev/null || exit 1; fi
+if [[ -x $root/.githooks/pre-push.local ]]; then replay | "$root/.githooks/pre-push.local" "$@" || exit 1; fi
+if grep -qs 'filter=lfs' "$root/.gitattributes"; then
+  if ! command -v git-lfs >/dev/null 2>&1; then
+    echo "pre-push: this repository keeps files in Git LFS, and git-lfs isn't installed" >&2
+    exit 1
+  fi
+  replay | git lfs pre-push "$@"
+fi

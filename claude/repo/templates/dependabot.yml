@@ -1,0 +1,25 @@
+# repo-kit: .github/dependabot.yml, public repositories only. The second entry is the stack's package ecosystem (ecosystem= in its stack.conf): fill it in, or delete the entry when the stack has none. When .github/repo.conf lists scopes, they must include deps and deps-dev. Delete this note.
+# Dependabot's weekly pull requests, for GitHub Actions and the project's dependencies. Their subjects
+# are conventional (ci(deps): ..., build(deps): ...), as this repository's rules require.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: "{{ecosystem}}"
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]

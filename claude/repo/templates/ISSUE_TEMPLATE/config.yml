@@ -1,0 +1,9 @@
+# repo-kit: .github/ISSUE_TEMPLATE/config.yml, public repositories only: every issue starts from a form, and security reports go to the policy. Fill the markers, and delete this note.
+blank_issues_enabled: false
+contact_links:
+  - name: A security problem
+    url: "https://github.com/{{owner}}/{{name}}/security/policy"
+    about: Report it privately, as the security policy describes, never in an issue.
+  - name: A question
+    url: "https://github.com/{{owner}}/{{name}}/blob/{{mainline}}/SUPPORT.md"
+    about: Where to ask one, and how soon to expect an answer.

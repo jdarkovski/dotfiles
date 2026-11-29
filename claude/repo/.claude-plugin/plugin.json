@@ -1,0 +1,8 @@
+{
+  "name": "repo",
+  "version": "1.0.0",
+  "description": "Professional repositories: sets new ones up and adopts existing ones (documents, community files, checks, git hooks, CI, GitHub settings), and keeps every one on its rules: feature branches, conventional commits, a hand-written changelog, semver releases, and never a session link",
+  "author": {
+    "name": "dotfiles"
+  }
+}

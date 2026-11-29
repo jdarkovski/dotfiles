@@ -1,0 +1,6 @@
+      - name: Godot {{godot_version}}
+        run: |
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/{{godot_version}}-stable/Godot_v{{godot_version}}-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          sudo mv "Godot_v{{godot_version}}-stable_linux.x86_64" /usr/local/bin/godot
+          rm godot.zip

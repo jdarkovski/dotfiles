@@ -1,0 +1,24 @@
+# repo-kit: .github/ISSUE_TEMPLATE/feature.yml, public repositories only. Fill the marker, and delete this note.
+name: Feature request
+description: An idea for something {{title}} could do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you're trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What would solve it, as you see it.
+    validations:
+      required: true
+  - type: textarea
+    id: anything-else
+    attributes:
+      label: Anything else
+      description: Other ways round it you've tried or thought of, and anything else that helps.

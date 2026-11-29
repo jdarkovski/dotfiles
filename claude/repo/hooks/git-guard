@@ -1,0 +1,413 @@
+#!/usr/bin/env bash
+# git-guard: the repo plugin's PreToolUse hook on Bash. It reads each command before Claude runs it, and
+# blocks one (exit 2, with the reason on stderr) that would:
+#   - anywhere: put a Claude session link (a Claude-Session trailer or a claude.ai/code/session URL)
+#     into a commit, tag, note, pull request, issue or release;
+#   - in a repository with .github/repo.conf: skip its hooks (--no-verify, -c core.hooksPath=...); commit
+#     or push in a clone that isn't set up for its rules (its hooks off, or repo.requireNoreply unset);
+#     with branching=feature, commit on the mainline or integration branch once it has commits, or push
+#     to one once origin has it; or open a pull request without a conventional title, or merge with a
+#     subject that isn't one (checked by the plugin's own tools/repo: the repository's copy is its code,
+#     which mustn't run before the command is approved).
+# It's early feedback: the repository's git hooks are what enforce its rules. Without jq it allows
+# everything.
+set -u
+
+command -v jq >/dev/null 2>&1 || exit 0
+input=$(cat)
+cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null) || exit 0
+case $cmd in
+  *git* | *gh*) ;;
+  *) exit 0 ;;
+esac
+dir=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
+[[ -n $dir && -d $dir ]] || dir=$PWD
+PLUGIN=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+SESSION_LINK='claude-session:|claude\.ai/code/session'
+writes=0       # the command writes a commit, tag, note, pull request, issue or release
+file_linked=0  # a message or body file it names holds a session link
+switched=""    # the branch an earlier part of the command switched to
+violation=""   # the first repository rule it breaks
+
+block() {
+  printf 'git-guard: %s\n' "$*" >&2
+  exit 2
+}
+
+# refuse <reason>: records the first rule the command breaks
+refuse() { [[ -n $violation ]] || violation=$*; }
+
+# The awk that splits a command line into words as the shell would, roughly: quotes removed,
+# backslashes applied, here-document bodies and redirections dropped. Words end in \036; a \037 word
+# stands for a separator (a newline, ;, &, |, or a parenthesis).
+LEX_AWK=$(
+  cat <<'EOF'
+BEGIN { RS = "\001"; ORS = "" }
+function emit() { if (intok) { printf "%s\036", tok; tok = ""; intok = 0 } }
+function sep() { emit(); printf "\037\036" }
+{
+  s = $0; n = length(s); i = 1; tok = ""; intok = 0; doc = ""; dash = 0
+  while (i <= n) {
+    c = substr(s, i, 1)
+    if (c == "\\") {
+      if (substr(s, i + 1, 1) != "\n") { tok = tok substr(s, i + 1, 1); intok = 1 }
+      i += 2; continue
+    }
+    if (c == "'") {
+      j = index(substr(s, i + 1), "'")
+      if (j == 0) j = n - i + 1
+      tok = tok substr(s, i + 1, j - 1); intok = 1; i += j + 1; continue
+    }
+    if (c == "\"") {
+      i++
+      while (i <= n) {
+        c = substr(s, i, 1)
+        if (c == "\"") break
+        if (c == "\\" && i < n) { i++; c = substr(s, i, 1) }
+        tok = tok c; i++
+      }
+      intok = 1; i++; continue
+    }
+    if (c == " " || c == "\t") { emit(); i++; continue }
+    if (substr(s, i, 2) == "<<" && substr(s, i, 3) != "<<<") {
+      emit(); i += 2; dash = 0
+      if (substr(s, i, 1) == "-") { dash = 1; i++ }
+      while (substr(s, i, 1) == " " || substr(s, i, 1) == "\t") i++
+      doc = ""
+      while (i <= n) {
+        c = substr(s, i, 1)
+        if (c ~ /[ \t\n;&|<>()]/) break
+        if (c != "'" && c != "\"" && c != "\\") doc = doc c
+        i++
+      }
+      continue
+    }
+    if (c == ">" || c == "<" || (c == "&" && substr(s, i + 1, 1) == ">")) {
+      if (tok ~ /^[0-9]+$/) { tok = ""; intok = 0 } else emit()
+      while (substr(s, i, 1) ~ /[<>&]/) i++
+      while (substr(s, i, 1) == " " || substr(s, i, 1) == "\t") i++
+      while (i <= n && substr(s, i, 1) !~ /[ \t\n;|&()]/) i++
+      continue
+    }
+    if (c == "\n" || c == ";" || c == "|" || c == "&" || c == "(" || c == ")") {
+      sep()
+      if (c == "\n" && doc != "") {
+        while (i < n) {
+          e = index(substr(s, i + 1), "\n")
+          line = e ? substr(s, i + 1, e - 1) : substr(s, i + 1)
+          i = e ? i + e : n
+          if (dash) sub(/^\t+/, "", line)
+          if (line == doc) break
+        }
+        doc = ""
+      }
+      i++; continue
+    }
+    tok = tok c; intok = 1; i++
+  }
+  emit()
+}
+EOF
+)
+
+# resolve <path>: the path, from the folder the command is working in
+resolve() {
+  case $1 in
+    \~) printf '%s\n' "$HOME" ;;
+    \~/*) printf '%s\n' "$HOME/${1#\~/}" ;;
+    /*) printf '%s\n' "$1" ;;
+    *) printf '%s\n' "$dir/$1" ;;
+  esac
+}
+
+# kit_root <folder>: the top of the repository the folder is in, when it has .github/repo.conf
+kit_root() {
+  local root
+  root=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
+  [[ -f $root/.github/repo.conf ]] || return 1
+  printf '%s\n' "$root"
+}
+
+# conf_of <root> <key> <default>: a setting from the repository's .github/repo.conf
+conf_of() {
+  local line value
+  line=$(tr -d '\r' <"$1/.github/repo.conf" | grep -E "^[[:space:]]*$2[[:space:]]*=" | tail -n 1)
+  value=${line#*=}
+  value=${value%%#*}
+  value=$(printf '%s' "$value" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+  printf '%s\n' "${value:-$3}"
+}
+
+# protected <root> <branch>: whether the branch is the mainline or the integration branch
+protected() {
+  local integration
+  integration=$(conf_of "$1" integration "")
+  [[ $2 == "$(conf_of "$1" mainline main)" || (-n $integration && $2 == "$integration") ]]
+}
+
+# branch_of <root>: the branch the command is on: one it switched to, or the one checked out
+branch_of() {
+  if [[ -n $switched ]]; then printf '%s\n' "$switched"; else git -C "$1" symbolic-ref -q --short HEAD; fi
+}
+
+# check_file <path>: notes a message or body file that holds a session link
+check_file() {
+  local f
+  [[ $1 != - ]] || return 0
+  f=$(resolve "$1")
+  if [[ -f $f ]] && grep -Eiq "$SESSION_LINK" "$f"; then file_linked=1; fi
+}
+
+# title_ok <root> <text> <what>: refuses a title or subject that isn't a conventional subject, by the
+# repository's repo.conf and the plugin's own tools/repo (never the repository's copy, which is its code)
+title_ok() {
+  local why
+  [[ $2 != *'$'* ]] || return 0
+  why=$(cd "$1" && "$PLUGIN/kit/tools/repo" subject-ok "$2" 2>&1) && return 0
+  refuse "$3 isn't a conventional subject, and the squash commit takes it: ${why#subject: }"
+}
+
+# setup_rules <root> <commit|push>: refuses in a clone that isn't set up for the repository's rules (a
+# fresh clone): its hooks off, or the no-reply check never decided
+setup_rules() {
+  local hooks
+  hooks=$(git -C "$1" config core.hooksPath 2>/dev/null)
+  hooks=${hooks%/}
+  if [[ $hooks == .githooks || $hooks == "$1/.githooks" ]] && git -C "$1" config repo.requireNoreply >/dev/null 2>&1; then
+    return 0
+  fi
+  refuse "this clone isn't set up for the repository's rules (its hooks are off, or repo.requireNoreply is unset), so nothing would check this $2: run \"$PLUGIN/bin/repo-kit\" -C \"$1\" setup first, which turns the hooks on and sets the GitHub no-reply user.email"
+}
+
+commit_rules() {
+  local root=$1 x j skip=0 branch
+  shift
+  # -n among short options is --no-verify; -m, -F, -c, -C and -t take a value
+  for x in "$@"; do
+    if ((skip)); then
+      skip=0
+      continue
+    fi
+    case $x in
+      --) break ;;
+      --message | --file | --template | --reuse-message | --reedit-message | --author | --date | \
+        --cleanup | --fixup | --squash | --trailer) skip=1 ;;
+      --*) ;;
+      -?*)
+        for ((j = 1; j < ${#x}; j++)); do
+          case ${x:j:1} in
+            n) refuse "-n (--no-verify) skips this repository's hooks, which hold its rules: commit without it, and fix what they report" ;;
+            m | F | c | C | t)
+              if ((j == ${#x} - 1)); then skip=1; fi
+              break
+              ;;
+          esac
+        done
+        ;;
+    esac
+  done
+  [[ $(conf_of "$root" branching feature) == feature ]] || return 0
+  git -C "$root" rev-parse -q --verify HEAD >/dev/null || return 0
+  branch=$(branch_of "$root")
+  if protected "$root" "$branch"; then
+    refuse "$branch only takes changes through pull requests (branching=feature in .github/repo.conf): make a branch first, git switch -c <type>/<short-name>"
+  fi
+}
+
+push_rules() {
+  local root=$1 x skip=0 remote="" all=0 tags=0 branch t
+  local specs=() targets=()
+  shift
+  for x in "$@"; do
+    if ((skip)); then
+      skip=0
+      continue
+    fi
+    case $x in
+      --all | --mirror | --branches) all=1 ;;
+      --tags) tags=1 ;;
+      --repo | --receive-pack | --exec | -o | --push-option) skip=1 ;;
+      -*) ;;
+      *) if [[ -z $remote ]]; then remote=$x; else specs+=("$x"); fi ;;
+    esac
+  done
+  [[ $(conf_of "$root" branching feature) == feature ]] || return 0
+  remote=${remote:-origin}
+  branch=$(branch_of "$root")
+  if ((all)); then
+    targets=("$(conf_of "$root" mainline main)")
+  elif ((${#specs[@]} == 0)); then
+    if ((!tags)); then targets=("$branch"); fi
+  else
+    for x in "${specs[@]}"; do
+      t=${x##*:}
+      t=${t#+}
+      if [[ $t == HEAD ]]; then t=$branch; fi
+      targets+=("${t#refs/heads/}")
+    done
+  fi
+  for t in ${targets[@]+"${targets[@]}"}; do
+    if protected "$root" "$t" && git -C "$root" rev-parse -q --verify "refs/remotes/$remote/$t" >/dev/null; then
+      refuse "pushing to $t goes around its pull requests (branching=feature in .github/repo.conf): push your branch and open a pull request"
+    fi
+  done
+}
+
+# note_switch <root> <switch|checkout> <arguments>: remembers the branch a switch moves to
+note_switch() {
+  local root=$1 sub=$2 x create=0
+  shift 2
+  for x in "$@"; do
+    case $x in
+      --) return 0 ;;
+      -b | -B | --orphan) create=1 ;;
+      -*) ;;
+      *)
+        if [[ $sub == switch ]] || ((create)) || git -C "$root" rev-parse -q --verify "refs/heads/$x" >/dev/null; then
+          switched=$x
+        fi
+        return 0
+        ;;
+    esac
+  done
+}
+
+git_command() {
+  local a=("$@") i=0 gdir=$dir sub root x take=0 hooks="" hooks_set=0
+  while ((i < ${#a[@]})); do
+    case ${a[i]} in
+      -C)
+        gdir=$(resolve "${a[i + 1]:-.}")
+        i=$((i + 2))
+        ;;
+      -c)
+        case $(printf '%s' "${a[i + 1]:-}" | tr '[:upper:]' '[:lower:]') in
+          core.hookspath=*) hooks=${a[i + 1]#*=} hooks_set=1 ;;
+        esac
+        i=$((i + 2))
+        ;;
+      --git-dir | --work-tree | --namespace) i=$((i + 2)) ;;
+      -*) i=$((i + 1)) ;;
+      *) break ;;
+    esac
+  done
+  ((i < ${#a[@]})) || return 0
+  sub=${a[i]}
+  a=("${a[@]:i+1}")
+  case $sub in
+    commit | tag | notes | merge) writes=1 ;;
+  esac
+  if [[ $sub == commit ]]; then
+    for x in ${a[@]+"${a[@]}"}; do
+      if ((take)); then
+        check_file "$x"
+        take=0
+        continue
+      fi
+      case $x in
+        -F | --file) take=1 ;;
+        --file=*) check_file "${x#--file=}" ;;
+        -F?*) check_file "${x#-F}" ;;
+      esac
+    done
+  fi
+  root=$(kit_root "$gdir") || return 0
+  for x in ${a[@]+"${a[@]}"}; do
+    if [[ $x == --no-verify ]]; then
+      refuse "--no-verify skips this repository's hooks, which hold its rules: run the command without it, and fix what they report"
+    fi
+  done
+  case $sub in
+    commit | push | merge | rebase | cherry-pick | revert | am)
+      if ((hooks_set)) && [[ ${hooks%/} != .githooks && ${hooks%/} != "$root/.githooks" ]]; then
+        refuse "-c core.hooksPath=$hooks turns off this repository's hooks, which hold its rules: run the command without it, and fix what they report"
+      fi
+      ;;
+  esac
+  case $sub in
+    commit | push) setup_rules "$root" "$sub" ;;
+  esac
+  case $sub in
+    commit) commit_rules "$root" ${a[@]+"${a[@]}"} ;;
+    push) push_rules "$root" ${a[@]+"${a[@]}"} ;;
+    switch | checkout) note_switch "$root" "$sub" ${a[@]+"${a[@]}"} ;;
+  esac
+}
+
+gh_command() {
+  local group=${1:-} verb=${2:-} x take="" title="" has_title=0 subject="" has_subject=0 root
+  case "$group $verb" in
+    "pr create" | "pr edit" | "pr merge" | "pr comment" | "pr review" | "pr close" | "issue create" | \
+      "issue edit" | "issue comment" | "release create" | "release edit") writes=1 ;;
+    *) return 0 ;;
+  esac
+  shift 2
+  for x in "$@"; do
+    if [[ -n $take ]]; then
+      case $take in
+        title) title=$x has_title=1 ;;
+        subject) subject=$x has_subject=1 ;;
+        file) check_file "$x" ;;
+      esac
+      take=""
+      continue
+    fi
+    case $x in
+      --title=*) title=${x#--title=} has_title=1 ;;
+      --subject=*) subject=${x#--subject=} has_subject=1 ;;
+      --body-file=* | --notes-file=*) check_file "${x#*=}" ;;
+      --title) take=title ;;
+      --subject) take=subject ;;
+      -t) if [[ $verb == merge ]]; then take=subject; else take=title; fi ;;
+      --body-file | --notes-file | -F) take="file" ;;
+    esac
+  done
+  [[ $group == pr ]] || return 0
+  root=$(kit_root "$dir") || return 0
+  case $verb in
+    create)
+      if ((has_title)); then
+        title_ok "$root" "$title" "the pull request's title [$title]"
+      else
+        refuse "a pull request here needs a conventional title, as its squash commit takes it: gh pr create --title \"type(scope): subject\""
+      fi
+      ;;
+    edit) if ((has_title)); then title_ok "$root" "$title" "the pull request's title [$title]"; fi ;;
+    merge) if ((has_subject)); then title_ok "$root" "$subject" "the merge's subject [$subject]"; fi ;;
+  esac
+}
+
+# simple_command <word>...: one command of the line
+simple_command() {
+  local w=("$@") i=0
+  while ((i < ${#w[@]})); do
+    case ${w[i]} in
+      [A-Za-z_]*=*) i=$((i + 1)) ;;
+      command | exec | time | nohup | env) i=$((i + 1)) ;;
+      *) break ;;
+    esac
+  done
+  ((i < ${#w[@]})) || return 0
+  case ${w[i]} in
+    cd) dir=$(resolve "${w[i + 1]:-$HOME}") ;;
+    git | */git) git_command "${w[@]:i+1}" ;;
+    gh | */gh) gh_command "${w[@]:i+1}" ;;
+  esac
+}
+
+words=()
+while IFS= read -r -d $'\036' t; do
+  if [[ $t == $'\037' ]]; then
+    if ((${#words[@]})); then simple_command "${words[@]}"; fi
+    words=()
+  else
+    words+=("$t")
+  fi
+done < <(printf '%s' "$cmd" | awk "$LEX_AWK")
+if ((${#words[@]})); then simple_command "${words[@]}"; fi
+
+if ((writes)) && { printf '%s' "$cmd" | grep -Eiq "$SESSION_LINK" || ((file_linked)); }; then
+  block "this would put a Claude session link (a Claude-Session trailer or a claude.ai/code/session URL) into a commit, pull request, issue or release: take it out. Session links never go into a repository; Co-Authored-By is fine"
+fi
+[[ -z $violation ]] || block "$violation"
+exit 0
