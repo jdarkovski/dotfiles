@@ -32,9 +32,17 @@ gaming_uninstall() {
 
 # steam-apps now, at each login, and whenever steam's games change
 gaming_names() {
+  local wants=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/default.target.wants unit
+  # a link enable made to where a unit used to be (before it moved in this repo, say) points nowhere, but
+  # systemd still calls the unit enabled; only those links go, as disable would also delete the units'
+  # own links, which systemd takes for links it made
+  for unit in steam-apps.path steam-apps.service; do
+    if [[ -L $wants/$unit && ! -e $wants/$unit ]]; then rm -f "$wants/$unit"; fi
+  done
   systemctl --user daemon-reload
-  if ! systemctl --user is-enabled --quiet steam-apps.path; then
+  if ! systemctl --user is-enabled --quiet steam-apps.path || [[ ! -e $wants/steam-apps.path ]]; then
     say "naming steam's games for gnome"
+    systemctl --user reset-failed steam-apps.path steam-apps.service >/dev/null 2>&1 || true
     systemctl --user enable --now steam-apps.path steam-apps.service
   fi
   "$HOME/.local/bin/steam-apps" >/dev/null || warn "steam-apps couldn't name steam's games"
