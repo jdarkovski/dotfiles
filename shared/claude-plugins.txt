@@ -23,6 +23,7 @@ microsoft-docs@claude-plugins-official
 impeccable@impeccable
 godot-prompter@skillsmith
 humanizer@humanizer
+godot@dotfiles
 
 # language servers, which mason (neovim) and rustup install
 typescript-lsp@claude-plugins-official

@@ -1,0 +1,384 @@
+#!/usr/bin/env python3
+"""gdscript-lsp: GDScript code intelligence for Claude Code, from Godot's own language server.
+
+Godot serves GDScript's language server from its editor, over TCP (the editor setting
+network/language_server/remote_port, 6005 unless changed). Claude Code runs language servers over
+stdio, so this bridges the two:
+
+- to the Godot editor that has this project open, when there is one;
+- else, for a project without the Godot MCP toolkit, to a headless editor it starts, and stops when
+  it ends. A second editor on a project with the toolkit would take the real editor's place in the
+  toolkit's project registry, and delete that entry when it quits, breaking Claude's MCP tools;
+- else it answers as a server with no features, so Claude Code doesn't keep restarting it.
+
+When that changes (an editor opens the project), it exits, and Claude Code starts it again.
+
+The project is the one Claude Code works in: CLAUDE_PROJECT_DIR (or the current folder), a parent of
+it, or its ./game. Settings, as environment variables: GODOT, the binary; GODOT_LSP_PORT, the editor's
+port (read from Godot's editor settings otherwise); GODOT_LSP_HEADLESS, 1 to allow the headless editor
+even with the toolkit, 0 never to start one.
+
+Written for the python3 of macOS and Linux, with nothing but its standard library.
+"""
+
+import glob
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from urllib.parse import quote
+
+TOOLKIT = "res://addons/godot_mcp_toolkit/plugin.cfg"
+WATCH_EVERY = 15  # seconds between looks for an editor that has opened the project
+STARTUP = 170  # seconds a headless editor gets to start serving (plugin.json waits 180)
+
+out_lock = threading.Lock()
+finishing = threading.Lock()
+child = None  # the headless editor, when this started one
+
+
+def log(message):
+    sys.stderr.write("gdscript-lsp: %s\n" % message)
+    sys.stderr.flush()
+
+
+def find_project(start):
+    """The Godot project start is in: start, a parent of it, or its ./game."""
+    start = os.path.abspath(start)
+    folder = start
+    while True:
+        if os.path.isfile(os.path.join(folder, "project.godot")):
+            return folder
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            break
+        folder = parent
+    game = os.path.join(start, "game")
+    if os.path.isfile(os.path.join(game, "project.godot")):
+        return game
+    return None
+
+
+def godot_bin():
+    if os.environ.get("GODOT"):
+        return os.environ["GODOT"]
+    for name in ("godot", "godot4"):
+        found = shutil.which(name)
+        if found:
+            return found
+    for app in ("/Applications/Godot.app", os.path.expanduser("~/Applications/Godot.app")):
+        binary = os.path.join(app, "Contents", "MacOS", "Godot")
+        if os.access(binary, os.X_OK):
+            return binary
+    return None
+
+
+def editor_port():
+    """The port the Godot editor serves GDScript on."""
+    if os.environ.get("GODOT_LSP_PORT"):
+        return int(os.environ["GODOT_LSP_PORT"])
+    if sys.platform == "darwin":
+        config = os.path.expanduser("~/Library/Application Support/Godot")
+    else:
+        config = os.path.join(
+            os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "godot"
+        )
+    for path in sorted(glob.glob(os.path.join(config, "editor_settings-*.tres")), reverse=True):
+        try:
+            with open(path, encoding="utf-8") as settings:
+                for line in settings:
+                    if line.startswith("network/language_server/remote_port = "):
+                        return int(line.split("=", 1)[1])
+        except (OSError, ValueError):
+            pass
+    return 6005
+
+
+def file_uri(path):
+    return "file://" + quote(path)
+
+
+def read_message(stream):
+    """The body of the next LSP message on a binary stream, or None at its end."""
+    length = None
+    while True:
+        line = stream.readline()
+        if not line:
+            return None
+        line = line.strip()
+        if not line:
+            if length is None:
+                continue
+            break
+        name, _, value = line.decode("ascii", "replace").partition(":")
+        if name.strip().lower() == "content-length":
+            length = int(value.strip())
+    body = b""
+    while len(body) < length:
+        chunk = stream.read(length - len(body))
+        if not chunk:
+            return None
+        body += chunk
+    return body
+
+
+def frame(body):
+    return b"Content-Length: %d\r\n\r\n" % len(body) + body
+
+
+def write_out(data):
+    with out_lock:
+        sys.stdout.buffer.write(data)
+        sys.stdout.buffer.flush()
+
+
+def finish(code):
+    """Stops the headless editor, if any, and exits, without cutting a message to Claude Code short.
+    The first call wins: stopping the editor closes its connection, which calls this again."""
+    if not finishing.acquire(blocking=False):
+        while True:
+            time.sleep(60)
+    stop_child()
+    if out_lock.acquire(timeout=2):
+        try:
+            sys.stdout.flush()
+        except (OSError, ValueError):
+            pass
+    os._exit(code)
+
+
+def stop_child():
+    global child
+    proc, child = child, None
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(5)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    except OSError:
+        pass
+
+
+def listening(port):
+    try:
+        socket.create_connection(("127.0.0.1", port), timeout=1).close()
+        return True
+    except OSError:
+        return False
+
+
+def probe(port, project):
+    """'here' when the editor on port has this project open, 'other' when it has another one, None
+    when no editor answers. Godot answers an initialize naming another project as its workspace with a
+    gdscript_client/changeWorkspace notification, before its reply."""
+    try:
+        sock = socket.create_connection(("127.0.0.1", port), timeout=2)
+    except OSError:
+        return None
+    try:
+        sock.settimeout(10)
+        params = {"processId": None, "rootPath": project, "rootUri": file_uri(project), "capabilities": {}}
+        request = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": params}
+        sock.sendall(frame(json.dumps(request).encode()))
+        stream = sock.makefile("rb")
+        while True:
+            body = read_message(stream)
+            if body is None:
+                return None
+            message = json.loads(body)
+            if message.get("method") == "gdscript_client/changeWorkspace":
+                return "other"
+            if message.get("id") == 1:
+                return "here"
+    except (OSError, ValueError):
+        return None
+    finally:
+        sock.close()
+
+
+def watch(port, project):
+    """Exits, for Claude Code to start this again, once an editor has the project open on port."""
+
+    def run():
+        last = None
+        while True:
+            time.sleep(WATCH_EVERY)
+            if not listening(port):
+                last = None
+                continue
+            if last == "other":
+                continue  # the same editor, still on another project: don't ask it again
+            last = probe(port, project)
+            if last == "here":
+                log("a Godot editor has opened %s: starting again, to use it" % project)
+                finish(1)
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def bridge(sock, project):
+    """Relays Claude Code's messages to sock and the editor's back, until either side ends. Claude
+    Code's initialize names the project as the workspace, as Godot only serves its own."""
+    sock.settimeout(None)  # a quiet spell is normal; only the editor closing ends this
+
+    def from_editor():
+        try:
+            while True:
+                data = sock.recv(65536)
+                if not data:
+                    break
+                write_out(data)
+        except OSError:
+            pass
+        if not finishing.locked():
+            log("the Godot editor closed the connection")
+        finish(1)
+
+    threading.Thread(target=from_editor, daemon=True).start()
+    stdin = sys.stdin.buffer
+    while True:
+        body = read_message(stdin)
+        if body is None:
+            finish(0)
+        try:
+            message = json.loads(body)
+        except ValueError:
+            message = None
+        if isinstance(message, dict) and message.get("method") == "exit":
+            finish(0)  # the end of Claude Code's session, not the editor's: Godot never sees it
+        if isinstance(message, dict) and message.get("method") == "initialize":
+            params = message.get("params") or {}
+            params["rootPath"] = project
+            params["rootUri"] = file_uri(project)
+            params["workspaceFolders"] = [{"uri": file_uri(project), "name": os.path.basename(project)}]
+            message["params"] = params
+            body = json.dumps(message).encode()
+        try:
+            sock.sendall(frame(body))
+        except OSError:
+            finish(1)
+
+
+def answer_empty(why):
+    """Serves no features: answers every request with nothing, until Claude Code says exit."""
+    log(why)
+    stdin = sys.stdin.buffer
+    while True:
+        body = read_message(stdin)
+        if body is None:
+            finish(0)
+        try:
+            message = json.loads(body)
+        except ValueError:
+            continue
+        if not isinstance(message, dict):
+            continue
+        method = message.get("method")
+        if method == "exit":
+            finish(0)
+        if method and "id" in message:
+            result = None
+            if method == "initialize":
+                result = {"capabilities": {}, "serverInfo": {"name": "gdscript-lsp (%s)" % why}}
+            reply = {"jsonrpc": "2.0", "id": message["id"], "result": result}
+            write_out(frame(json.dumps(reply).encode()))
+
+
+def die_with_parent():
+    """On Linux, the headless editor is stopped even if this is killed outright."""
+    try:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
+    except (OSError, AttributeError):
+        pass
+
+
+def start_headless(project, godot):
+    """A headless editor serving the project on a free port; the connection to it."""
+    global child
+    with socket.socket() as spare:
+        spare.bind(("127.0.0.1", 0))
+        port = spare.getsockname()[1]
+    log_path = os.path.join(project, ".godot", "gdscript-lsp", "editor.log")
+    # a user:// of its own (godot reads XDG_DATA_HOME on linux and macos), so it adds no logs to the
+    # project's real one, rotating its older logs out
+    data = os.path.join(project, ".godot", "gdscript-lsp", "data")
+    os.makedirs(data, exist_ok=True)
+    command = [godot, "--headless", "--editor", "--path", project, "--lsp-port", str(port)]
+    linux = sys.platform.startswith("linux")
+    if linux and shutil.which("systemd-run"):
+        scope = ["systemd-run", "--user", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "MemorySwapMax=0", "--"]
+        test = subprocess.run(scope + ["true"], stdin=subprocess.DEVNULL, capture_output=True)
+        if test.returncode == 0:
+            command = scope + command
+    with open(log_path, "wb") as log_file:
+        child = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            env=dict(os.environ, GODOT_MCP_RUNTIME="0", XDG_DATA_HOME=data),
+            start_new_session=True,
+            preexec_fn=die_with_parent if linux else None,
+        )
+    deadline = time.monotonic() + STARTUP
+    while time.monotonic() < deadline:
+        if child.poll() is not None:
+            raise RuntimeError("the headless Godot editor quit (status %d); see %s" % (child.returncode, log_path))
+        try:
+            return socket.create_connection(("127.0.0.1", port), timeout=1)
+        except OSError:
+            time.sleep(0.5)
+    raise RuntimeError("the headless Godot editor didn't start serving in %ds; see %s" % (STARTUP, log_path))
+
+
+def main():
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(sig, lambda *_: finish(0))
+    project = find_project(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    if project is None:
+        answer_empty("no Godot project here")
+    port = editor_port()
+    if probe(port, project) == "here":
+        try:
+            sock = socket.create_connection(("127.0.0.1", port), timeout=5)
+            log("using the Godot editor on port %d" % port)
+            bridge(sock, project)
+        except OSError:
+            pass
+    setting = os.environ.get("GODOT_LSP_HEADLESS", "")
+    try:
+        with open(os.path.join(project, "project.godot"), encoding="utf-8") as config:
+            toolkit = TOOLKIT in config.read()
+    except OSError:
+        toolkit = False
+    godot = godot_bin()
+    if godot and (setting == "1" or (setting == "" and not toolkit)):
+        try:
+            sock = start_headless(project, godot)
+        except RuntimeError as error:
+            stop_child()
+            watch(port, project)
+            answer_empty(str(error))
+        log("using a headless Godot editor for %s" % project)
+        watch(port, project)
+        bridge(sock, project)
+    watch(port, project)
+    if not godot:
+        answer_empty("no godot binary: set GODOT, or put godot on the PATH")
+    answer_empty("no Godot editor has %s open: open it in Godot for code intelligence" % project)
+
+
+if __name__ == "__main__":
+    main()

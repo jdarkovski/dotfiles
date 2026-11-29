@@ -50,8 +50,9 @@ claude_settings() {
   mkdir -p "$HOME/.claude"
   [[ -s $file ]] || echo '{}' >"$file"
   if ! merged=$(jq -s '.[0] as $mine | .[1] as $ours | $mine * $ours
-    | .permissions.deny = (($mine.permissions.deny // []) + $ours.permissions.deny | unique)
-    | .permissions.ask = (($mine.permissions.ask // []) + $ours.permissions.ask | unique)' \
+    | .permissions.allow = (($mine.permissions.allow // []) + ($ours.permissions.allow // []) | unique)
+    | .permissions.deny = (($mine.permissions.deny // []) + ($ours.permissions.deny // []) | unique)
+    | .permissions.ask = (($mine.permissions.ask // []) + ($ours.permissions.ask // []) | unique)' \
     "$file" "$DOTFILES/shared/claude-settings.json" 2>/dev/null); then
     warn "claude's settings.json isn't valid json, so it's left as it is"
     return 0
@@ -62,12 +63,15 @@ claude_settings() {
   mv -f "$file.new" "$file"
 }
 
-# claude_plugins: the marketplaces, then the plugins, each one only when it's missing
+# claude_plugins: the marketplaces, then the plugins, each one only when it's missing. a marketplace given
+# as ./path is a folder in this repo, whose plugins claude reads in place, so edits here take effect at
+# claude's next start
 claude_plugins() {
   local name repo id markets plugins
   markets=$(claude plugin marketplace list --json 2>/dev/null </dev/null | jq -r '.[].name')
   while read -r name repo; do
     grep -qxF "$name" <<<"$markets" && continue
+    if [[ $repo == ./* ]]; then repo=$DOTFILES/${repo#./}; fi
     say "adding claude's $name marketplace"
     claude plugin marketplace add "$repo" >/dev/null </dev/null || warn "couldn't add the $name marketplace"
   done < <(list "$DOTFILES/shared/claude-marketplaces.txt")
@@ -130,7 +134,7 @@ claude_servers() {
       '{type: "http", url: "https://api.githubcopilot.com/mcp/", headersHelper: $helper}')" >/dev/null </dev/null ||
       warn "couldn't add the github mcp server"
   fi
-  claude_server godot-mcp-toolkit -- npx -y @npgamedev/godot-mcp-server@latest
+  claude_godot_server
   # unity's own server, in the unity cli: the editor open on the project claude runs in, through the
   # project's pipeline package (unity-project adds it)
   if [[ -x $HOME/.local/bin/unity ]]; then
@@ -160,6 +164,20 @@ claude_servers() {
       -- npx -y -p rea-agents@latest rea mcp
     npx -y -p rea-agents@latest rea setup --skill-client claude_code --yes >/dev/null </dev/null || warn "couldn't set up rea's skill"
   fi
+}
+
+# claude_godot_server: the godot mcp toolkit's server, at the release the editor plugin in projects is on
+# (GODOT_MCP_VERSION, in shared/godot.sh, which godot-toolkit installs); a server on another one, @latest
+# say, is replaced
+claude_godot_server() {
+  local want=@npgamedev/godot-mcp-server@$GODOT_MCP_VERSION args
+  args=$(claude mcp get godot-mcp-toolkit 2>/dev/null </dev/null | sed -n 's/^ *Args: //p') || args=""
+  if [[ -n $args && " $args " != *" $want "* ]]; then
+    say "moving claude's godot mcp server to $GODOT_MCP_VERSION, the editor plugin's release"
+    claude mcp remove --scope user godot-mcp-toolkit >/dev/null 2>&1 </dev/null ||
+      warn "couldn't remove claude's godot mcp server ($args)"
+  fi
+  claude_server godot-mcp-toolkit -e npm_config_prefer_offline=true -- npx -y "$want"
 }
 
 # claude_server <name> [-e KEY=value]... -- <command> [arg]...: adds a stdio server, unless claude has one by that name

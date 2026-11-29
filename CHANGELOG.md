@@ -72,6 +72,29 @@ All notable changes to this project are documented here. The format is based on
   `git-credential-libsecret`. GitHub and its gists sign in through `gh` alone, now set in the linked
   git config, so a token never lands in the keyring even before `gh auth setup-git` has run; Unity
   Hub's GitHub sign-in uses `gh`'s too.
+- These dotfiles' own Claude Code plugin, `godot`, in `claude/`, a marketplace Claude reads in place:
+  - GDScript code intelligence from Godot's own language server: the editor's, when it has the
+    project open; for a project without the Godot MCP toolkit, a headless editor started for it,
+    with its own `user://`; otherwise none, as a second editor would take the toolkit's registry
+    entry from the real one. It moves to the editor within about 15 seconds of it opening the
+    project.
+  - A hook around Claude's edits to `.gd` files: `gdscript-formatter` formats a file that was in its
+    style before the edit, or is new, so other files are never reformatted wholesale; Godot's parse
+    check sends errors back to Claude, refreshing Godot's class cache first for a new `class_name`;
+    lint findings go to Claude as context. Projects on gdtoolkit keep their own tools, and
+    `GDSCRIPT_FORMAT=off` turns formatting off.
+  - A `godot-workflow` skill: how to set up, run and check a Godot project on this machine.
+- `godot-project [path]` sets a Godot project up for Claude, or makes a new one in an empty folder:
+  git, Godot's `.gitignore`, `.gitattributes` and `.editorconfig`, the Godot MCP toolkit's plugin
+  turned on, and a starter `CLAUDE.md`.
+- `godot-run` runs a Godot project with no window on the desktop and no sound (through gamescope, or
+  `--headless`), a time limit, a log per copy and its own `user://`, so the real save is never
+  touched, and on Linux a memory cap; `-n` starts several copies at once for multiplayer tests. It
+  fails on script errors and crashes.
+- `godot-check` runs a project's own `tools/check`, or else a headless import, every script
+  compiled, a boot of the main scene and the GUT or gdUnit4 tests, with style reported.
+- Godot reloads scripts changed on disk, by Claude say, without asking.
+- The global `CLAUDE.md` has a GodotPrompter section.
 
 - macOS support, for Apple Silicon Macs on macOS 27: `dot install`, `dot update` and `dot uninstall`
   work there as on Fedora, from a `macos/` folder beside `fedora/`. Homebrew is installed if it's
@@ -178,6 +201,14 @@ All notable changes to this project are documented here. The format is based on
   are off: logins already saved stay in the profile but can't be reached while it's off, so export
   them from `about:logins` before running `dot install`. The last session, WebGL, DRM video, Safe
   Browsing and Sync are as they were.
+- Claude's Godot MCP server runs the release the projects' editor plugin is on (`GODOT_MCP_VERSION`
+  in `shared/godot.sh`, 1.1.2) instead of the latest, and `godot-toolkit` installs that release, so
+  the two can't drift apart; install moves a server on another release over to it. Godot's MCP
+  tools are allowed in the shared settings, and install merges allow rules like the ask and deny
+  ones.
+- `godot-toolkit` takes a project's path, and turns the plugin on in `project.godot`.
+- The Godot commands are written for macOS too: they find Godot.app where `godot` isn't on the
+  PATH, and `godot-run` runs `--headless` there, as gamescope is Linux's.
 
 ### Fixed
 

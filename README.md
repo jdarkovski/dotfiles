@@ -80,10 +80,10 @@ it's on the list of what's left, and running install again once you've signed in
 | Toolchains | mise (Node, Bun, Go, Java, Kotlin, Zig), rustup, uv, .NET 10, GCC, or Apple's clang on macOS, CMake |
 | Neovim | AstroNvim v6, 18 language packs, Copilot, claudecode.nvim, Discord presence. On an Apple Silicon Mac, where Mason has only an Intel debugger for C#, it debugs C# with a copy of the one VSCodium's C# extension brings |
 | VSCodium | Kanagawa Dragon, JetBrains Mono, 20 extensions from Open VSX, Unity's snippets, CMake Tools and CodeLLDB, for debugging C and C++, among them, and the Vim extension with AstroNvim's keys: Space as the leader (`Space w` saves, `Space e` the explorer, `Space ff` finds files, `Space fw` words, `Space la` code actions, and the rest of its buffer, LSP, git and debugger keys), `jj` or `jk` to leave insert mode, Ctrl+H/J/K/L between splits, the explorer's `a`, `r`, `d`, `h` and `l` as in Neo-tree, the system clipboard, relative line numbers |
-| Godot | Neovim as the external editor, `gdscript-formatter` on save; `godot-toolkit` adds the MCP plugin to a project |
+| Godot | Neovim as the external editor, scripts changed on disk reloaded without asking, `gdscript-formatter` on save; `godot-project` sets a project up for Claude (git, Godot's ignores, the MCP toolkit's plugin turned on, a starter `CLAUDE.md`), `godot-run` runs a game silently and out of sight with its own `user://` (several copies at once for multiplayer), `godot-check` checks a project (import, every script compiled, a boot, the GUT or gdUnit4 tests), and `godot-toolkit` updates a project's MCP plugin. Written for Linux and macOS |
 | Unity | Unity Hub from Unity's dnf repo, opening its terminal in Ghostty; the Unity CLI with no usage analytics, crash reports, plugin tips or update check; Neovim, in Ghostty, as Unity's script editor, brought forward by Activate Window By Title; `unity-project [path]` adds Unity's Pipeline package, for the CLI and Claude, and the Neovim IDE package, which writes the `.sln` for its C# server, and puts the project on Vulkan. On macOS, Unity Hub comes from Homebrew and Unity's script editor is VSCodium, as the Neovim package doesn't support macOS yet; Unity reaches it through a link with "code" in its path, which is what makes Unity write the project files C# completion reads |
 | LLMs | LM Studio in the Development folder, `lms` on the PATH, Developer Mode and its resource monitor, and no models downloaded; on AMD GPUs, Fedora's ROCm, and LM Studio's ROCm engine beside its default Vulkan one. On macOS, LM Studio from Homebrew's cask, with the same settings |
-| Claude Code | Settings (compacting at about 467k tokens, Alt+S for Send now, no error reports or surveys), plugins, a `unity-workflow` skill, the cc-blender-skill pack of 30 Blender skills, language servers, and MCP servers for GitHub, Godot, Unity, Bevy, Blender (the community MCP for Blender and Blender Lab's official one), Playwright and REA |
+| Claude Code | Settings (compacting at about 467k tokens, Alt+S for Send now, no error reports or surveys), plugins, a `unity-workflow` skill, the cc-blender-skill pack of 30 Blender skills, language servers, and MCP servers for GitHub, Godot (on the release its editor plugin is on, its tools allowed), Unity, Bevy, Blender (the community MCP for Blender and Blender Lab's official one), Playwright and REA; and these dotfiles' own `godot` plugin, in `claude/`: GDScript code intelligence from Godot's own language server, `gdscript-formatter` and Godot's parse check after each of Claude's edits, and a `godot-workflow` skill |
 
 `home/claude/.claude/CLAUDE.md` is my own; replace it with yours.
 
@@ -119,9 +119,11 @@ Edit a list, then run `dot install`.
 | VSCodium extension | `shared/vscodium-extensions.txt` |
 | VSCodium key | `shared/vscodium-settings.json` for Vim's, in the editor; `shared/vscodium-keybindings.json` for the explorer, terminal and panels |
 | Claude plugin | `shared/claude-plugins.txt` |
+| Claude plugin of these dotfiles' own | `claude/`, listed in `claude/.claude-plugin/marketplace.json` (Claude reads it in place) |
 | Claude setting | `shared/claude-settings.json` |
 | LM Studio setting | `shared/lmstudio-settings.json` |
 | Config file | `home/<app>/`, laid out as in `~`; `fedora/home/<app>/`, `macos/home/<app>/` or `ubuntu/home/<app>/` for one that only that OS links |
+| Godot MCP toolkit release | `GODOT_MCP_VERSION` in `shared/godot.sh`; then `godot-toolkit` in each project |
 
 ## Undoing an update
 

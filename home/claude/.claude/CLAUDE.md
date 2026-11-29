@@ -12,6 +12,16 @@
 - Conventional commits: `feat(scope): …`, `fix: …`, `docs: …`, `test: …`, `refactor: …`,
   `chore: …`.
 
+## GodotPrompter
+
+- Before implementing any Godot system, invoke the matching `godot-prompter:*` skill: `godot-grill`
+  for a new system with open decisions, the domain skill (`player-controller`, `multiplayer-sync`,
+  `save-load`, ...) for a known change. Report the pattern you picked and the alternative you
+  rejected.
+- In a Godot project, load `godot:godot-workflow` first: it says how to set the project up, run the
+  game silently (`godot-run`) and check it (`godot-check`) on this machine. A project's own
+  `CLAUDE.md` rules on running and testing come first.
+
 ## Design
 
 - UI mockups and front-end polish go through impeccable (the `impeccable` plugin).

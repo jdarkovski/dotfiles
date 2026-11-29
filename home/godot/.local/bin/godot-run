@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# godot-run [options] [scene] [-- game args...]: runs a godot project silently and out of sight, for claude
+# and scripts: no window on the desktop, no sound, a time limit, a log per copy, its own user:// (so a run
+# never touches the real save) and, on linux, a memory cap (so it never takes the machine down); several copies
+# at once for multiplayer. exits 1 when a copy crashed, quit with an error or logged one
+set -euo pipefail
+dotfiles=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../..
+# shellcheck source-path=SCRIPTDIR source=../../../../lib.sh
+source "$dotfiles/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../../../../shared/platform.sh
+source "$dotfiles/shared/platform.sh"
+# shellcheck source-path=SCRIPTDIR source=../../../../shared/godot.sh
+source "$dotfiles/shared/godot.sh"
+
+usage() {
+  cat <<'EOF'
+usage: godot-run [options] [scene] [-- game args...]
+
+  scene              res://… or a path in the project (default: the main scene)
+  -p, --project DIR  the project (default: the one here, above here, or in ./game)
+  -t, --secs N       stop each copy after N seconds (default 30); a copy can quit sooner itself
+  -n, --copies N     start N copies together, for multiplayer; after the game args each gets
+                     --copy=<i> --copies=<N> (OS.get_cmdline_user_args()), i counting from 0
+  -s, --size WxH     the size it renders at (default 1280x720)
+      --tag NAME     names the logs and user folders (default: run)
+      --headless     no rendering at all: fastest, but there's nothing to screenshot
+      --visible      a real window, with sound, on the desktop: only when the user asked to see it
+      --mcp          the godot mcp toolkit's runtime server on in the game (off by default,
+                     GODOT_MCP_RUNTIME=0, as in tests, so runs leave the toolkit's registry alone)
+      --cap SIZE     each copy's memory cap, on linux (default 6G)
+
+Logs go to <project>/.godot/godot-run/<tag>[-<i>].log, and each copy's user:// to
+<project>/.godot/godot-run/data/<tag>[-<i>] (godot reads XDG_DATA_HOME on linux and macos).
+Rendering out of sight needs gamescope (linux); without it, the run is --headless.
+EOF
+}
+
+project="" secs=30 copies=1 size=1280x720 tag=run mode=offscreen mcp=0 cap=6G scene=""
+game_args=()
+while (($#)); do
+  case $1 in
+    -p | --project) project=$2; shift 2 ;;
+    -t | --secs) secs=$2; shift 2 ;;
+    -n | --copies) copies=$2; shift 2 ;;
+    -s | --size) size=$2; shift 2 ;;
+    --tag) tag=$2; shift 2 ;;
+    --headless) mode=headless; shift ;;
+    --visible) mode=visible; shift ;;
+    --mcp) mcp=1; shift ;;
+    --cap) cap=$2; shift 2 ;;
+    -h | --help) usage; exit 0 ;;
+    --) shift; game_args=("$@"); break ;;
+    -*) usage >&2; exit 2 ;;
+    *) scene=$1; shift ;;
+  esac
+done
+[[ $secs =~ ^[0-9]+$ && $copies =~ ^[1-9][0-9]*$ ]] || die "--secs and --copies take whole numbers"
+[[ $size =~ ^([0-9]+)x([0-9]+)$ ]] || die "--size takes WxH, such as 1280x720"
+width=${BASH_REMATCH[1]} height=${BASH_REMATCH[2]}
+[[ $tag =~ ^[A-Za-z0-9_.-]+$ ]] || die "--tag takes letters, digits, dots, dashes and underscores"
+
+project=$(godot_project "${project:-$PWD}") || die "no project.godot in ${project:-here}, above it, or in its ./game"
+godot=$(godot_bin) || die "no godot: set GODOT, or put godot on the PATH"
+if [[ -n $scene && $scene != res://* ]]; then
+  [[ -f $scene ]] || die "no scene at $scene"
+  scene=$(cd "$(dirname "$scene")" && pwd)/$(basename "$scene")
+  [[ $scene == "$project"/* ]] || die "$scene isn't in $project"
+  scene=res://${scene#"$project"/}
+fi
+
+linux=0
+[[ $(os_id) != macos ]] && linux=1
+if [[ $mode == offscreen ]] && ! { ((linux)) && have gamescope; }; then
+  warn "no gamescope here, so the run is --headless: nothing renders"
+  mode=headless
+fi
+scope=()
+if ((linux)) && have systemd-run && systemd-run --user --scope -q true >/dev/null 2>&1; then
+  scope=(systemd-run --user --scope -q -p "MemoryMax=$cap" -p MemorySwapMax=0 --)
+fi
+
+# on linux, wait (up to 5 minutes) until there's room for every copy at its cap and 2 GB to spare
+if ((linux)) && [[ $cap =~ ^([0-9]+)G$ && -r /proc/meminfo ]]; then
+  need=$((BASH_REMATCH[1] * copies + 2))
+  for ((i = 0; i < 60; i++)); do
+    free=$(awk '/^MemAvailable:/ { print int($2 / 1048576) }' /proc/meminfo)
+    ((free >= need)) && break
+    ((i)) || say "waiting for $need GB of free memory ($free GB now)"
+    sleep 5
+  done
+fi
+
+out=$project/.godot/godot-run
+mkdir -p "$out"
+pids=() logs=() killed=()
+set -m # each copy in a process group of its own, so stopping one stops what it started
+for ((i = 0; i < copies; i++)); do
+  name=$tag
+  ((copies == 1)) || name=$tag-$i
+  log=$out/$name.log
+  envs=("GODOT_RUN=$name" "XDG_DATA_HOME=$out/data/$name")
+  mkdir -p "$out/data/$name"
+  if ((!mcp)); then envs+=(GODOT_MCP_RUNTIME=0); fi
+  cmd=("$godot" --path "$project")
+  case $mode in
+    headless) cmd+=(--headless) ;;
+    offscreen)
+      cmd=(gamescope --backend headless -W "$width" -H "$height" -w "$width" -h "$height" -- "${cmd[@]}"
+        --audio-driver Dummy --resolution "$size")
+      ;;
+    visible) cmd+=(--resolution "$size") ;;
+  esac
+  if [[ -n $scene ]]; then cmd+=("$scene"); fi
+  cmd+=(-- ${game_args[@]+"${game_args[@]}"})
+  if ((copies > 1)); then cmd+=("--copy=$i" "--copies=$copies"); fi
+  cmd+=("--godot-run=$name")
+  : >"$log"
+  env "${envs[@]}" ${scope[@]+"${scope[@]}"} "${cmd[@]}" >"$log" 2>&1 </dev/null &
+  pids+=("$!") logs+=("$log") killed+=(0)
+  # a host first, then its guests: give the first copy a moment to start listening
+  if ((copies > 1 && i == 0)); then sleep 2; fi
+done
+
+start=$SECONDS
+while :; do
+  alive=0
+  for pid in "${pids[@]}"; do
+    if kill -0 "$pid" 2>/dev/null; then alive=1; fi
+  done
+  ((alive)) || break
+  ((SECONDS - start < secs)) || break
+  sleep 1
+done
+for ((i = 0; i < copies; i++)); do
+  if kill -0 "${pids[i]}" 2>/dev/null; then
+    killed[i]=1
+    kill -TERM -- "-${pids[i]}" 2>/dev/null || true
+  fi
+done
+sleep 1
+for ((i = 0; i < copies; i++)); do
+  if ((killed[i])); then kill -KILL -- "-${pids[i]}" 2>/dev/null || true; fi
+done
+pkill -KILL -f -- "--godot-run=$tag(-[0-9]+)?\$" 2>/dev/null || true
+
+errors='SCRIPT ERROR|Parse Error|USER ERROR|^ERROR:|Program crashed|handle_crash'
+expected='leaked at exit|still in use at exit|in use exist at exit|ObjectDB instances were leaked'
+failed=0
+for ((i = 0; i < copies; i++)); do
+  status=0
+  wait "${pids[i]}" 2>/dev/null || status=$?
+  log=${logs[i]}
+  found=$(grep -E "$errors" "$log" | grep -vE "$expected" | head -n 20 || true)
+  if ((killed[i])); then
+    how="ran ${secs}s, then stopped"
+  else
+    how="quit itself with status $status"
+  fi
+  if [[ -n $found ]] || { ((!killed[i])) && ((status != 0)); }; then
+    printf 'FAIL  %s: %s\n' "$log" "$how"
+    failed=1
+  else
+    printf 'PASS  %s: %s\n' "$log" "$how"
+  fi
+  if [[ -n $found ]]; then printf '%s\n' "$found" | sed 's/^/      /'; fi
+  if ((copies == 1)); then tail -n 30 "$log" | sed 's/^/    | /'; fi
+done
+exit "$failed"

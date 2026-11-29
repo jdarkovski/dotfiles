@@ -1,0 +1,18 @@
+{
+  "name": "godot",
+  "version": "1.0.0",
+  "description": "Godot on this machine: GDScript code intelligence from Godot's own language server, gdscript-formatter and Godot's parse check after each edit, and the godot-workflow skill",
+  "author": {
+    "name": "dotfiles"
+  },
+  "lspServers": {
+    "gdscript": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/gdscript-lsp",
+      "extensionToLanguage": {
+        ".gd": "gdscript"
+      },
+      "startupTimeout": 180000,
+      "maxRestarts": 20
+    }
+  }
+}

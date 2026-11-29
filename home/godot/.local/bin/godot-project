@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# godot-project [--name NAME] [--renderer forward_plus|mobile|gl_compatibility] [path]: sets a godot project
+# up for claude: the project at path or here (this folder, a parent, or ./game), or a new one at path when
+# it's an empty or missing folder. it adds git (when the project isn't in a repo already), godot's
+# .gitignore, .gitattributes and .editorconfig where they're missing, the godot mcp toolkit's editor plugin,
+# turned on, and a starter CLAUDE.md where there's neither one nor an AGENTS.md
+set -euo pipefail
+dotfiles=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../..
+# shellcheck source-path=SCRIPTDIR source=../../../../lib.sh
+source "$dotfiles/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../../../../shared/platform.sh
+source "$dotfiles/shared/platform.sh"
+# shellcheck source-path=SCRIPTDIR source=../../../../shared/godot.sh
+source "$dotfiles/shared/godot.sh"
+
+usage() {
+  cat <<'EOF'
+usage: godot-project [--name NAME] [--renderer forward_plus|mobile|gl_compatibility] [path]
+
+Sets up the Godot project at path, or here (this folder, a parent, or ./game). Given an empty or
+missing folder, it makes a new project there first, named NAME (default: the folder's name), on the
+renderer given (default: forward_plus).
+EOF
+}
+
+name="" renderer=forward_plus where=""
+while (($#)); do
+  case $1 in
+    --name) name=$2; shift 2 ;;
+    --renderer) renderer=$2; shift 2 ;;
+    -h | --help) usage; exit 0 ;;
+    -*) usage >&2; exit 2 ;;
+    *) where=$1; shift ;;
+  esac
+done
+case $renderer in
+  forward_plus) feature="Forward Plus" ;;
+  mobile) feature="Mobile" ;;
+  gl_compatibility) feature="GL Compatibility" ;;
+  *) die "--renderer takes forward_plus, mobile or gl_compatibility" ;;
+esac
+godot=$(godot_bin) || die "no godot: set GODOT, or put godot on the PATH"
+version=$("$godot" --version 2>/dev/null | grep -oE '^[0-9]+\.[0-9]+') || die "couldn't read godot's version"
+
+# new_project <dir>: a project.godot as godot's project manager writes one, for this godot
+new_project() {
+  local dir=$1 escaped
+  [[ -n $name ]] || name=$(basename "$dir")
+  escaped=${name//\\/\\\\}
+  escaped=${escaped//\"/\\\"}
+  say "making a new godot $version project, $name ($feature), in $dir"
+  {
+    printf '%s\n' '; Engine configuration file.' "; It's best edited using the editor UI and not directly," \
+      '; since the parameters that go here are not all obvious.' ';' '; Format:' \
+      ';   [section] ; section goes between []' ';   param=value ; assign values to parameters' ''
+    printf 'config_version=5\n\n[application]\n\nconfig/name="%s"\n' "$escaped"
+    printf 'config/features=PackedStringArray("%s", "%s")\n' "$version" "$feature"
+    # jolt is godot's physics for new 3d projects from 4.6, and built in from 4.4
+    if [[ $(printf '%s\n' 4.4 "$version" | sort -V | head -n 1) == 4.4 ]]; then
+      printf '\n[physics]\n\n3d/physics_engine="Jolt Physics"\n'
+    fi
+    case $renderer in
+      mobile) printf '\n[rendering]\n\nrenderer/rendering_method="mobile"\n' ;;
+      gl_compatibility)
+        printf '\n[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n'
+        printf 'renderer/rendering_method.mobile="gl_compatibility"\n'
+        ;;
+    esac
+  } >"$dir/project.godot"
+}
+
+if [[ -z $where ]]; then
+  project=$(godot_project "$PWD") || die "no project.godot here, above here, or in ./game: give a folder to make one in"
+elif [[ -f $where/project.godot ]]; then
+  project=$(cd "$where" && pwd)
+elif [[ -f $where/game/project.godot ]]; then
+  project=$(cd "$where/game" && pwd)
+elif [[ ! -e $where ]] || [[ -d $where && -z $(ls -A "$where") ]]; then
+  if above=$(godot_project "$(dirname "$where")" 2>/dev/null) && [[ -d $(dirname "$where") ]]; then
+    die "$where is inside the godot project at $above: make the new project somewhere else"
+  fi
+  mkdir -p "$where"
+  project=$(cd "$where" && pwd)
+  new_project "$project"
+else
+  project=$(godot_project "$where") || die "$where has files but no project.godot: give an empty or new folder to make a project in"
+fi
+say "setting up $project"
+
+# git, unless the project is in a repo already (a game in a repo's ./game, say)
+if ! git -C "$project" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  say "making $project a git repo"
+  git -C "$project" init -q -b main
+fi
+top=$(git -C "$project" rev-parse --show-toplevel)
+
+# godot's own ignores, attributes and editorconfig, as its project manager writes them
+ignore=$project/.gitignore
+[[ -e $ignore ]] || printf '# Godot 4+ specific ignores\n' >"$ignore"
+for line in .godot/ /android/; do
+  if ! grep -qxF "$line" "$ignore"; then
+    say "ignoring $line in git"
+    printf '%s\n' "$line" >>"$ignore"
+  fi
+done
+if [[ ! -e $project/.gitattributes ]]; then
+  printf '# Normalize EOL for all files that Git considers text files.\n* text=auto eol=lf\n' >"$project/.gitattributes"
+fi
+if [[ ! -e $project/.editorconfig ]]; then
+  printf 'root = true\n\n[*]\ncharset = utf-8\n' >"$project/.editorconfig"
+fi
+
+godot_mcp_addon "$project" || todo "the Godot MCP toolkit isn't in $project yet: run godot-toolkit there"
+
+# a project's own .mcp.json pins the toolkit's server, which has to match the plugin
+for mcp in "$project/.mcp.json" "$top/.mcp.json"; do
+  [[ -f $mcp ]] || continue
+  pinned=$(grep -oE 'godot-mcp-server@[0-9][0-9.]*' "$mcp" | head -n 1 | cut -d @ -f 2) || pinned=""
+  if [[ -n $pinned && $pinned != "$GODOT_MCP_VERSION" ]]; then
+    todo "$mcp runs the Godot MCP server $pinned, but the plugin is now $GODOT_MCP_VERSION: change it to @$GODOT_MCP_VERSION"
+  fi
+done
+
+# a starter CLAUDE.md, where there's no CLAUDE.md or AGENTS.md
+if [[ ! -e $top/CLAUDE.md && ! -e $top/AGENTS.md && ! -e $project/CLAUDE.md ]]; then
+  title=$(sed -n 's/^config\/name="\(.*\)"$/\1/p' "$project/project.godot" | head -n 1 | sed -e 's/\\"/"/g' -e 's/\\\\/\\/g')
+  [[ -n $title ]] || title=$(basename "$project")
+  look=$(grep -oE '"(Forward Plus|Mobile|GL Compatibility)"' "$project/project.godot" | head -n 1 | tr -d '"') || look=""
+  where_line=""
+  if [[ $project != "$top" ]]; then where_line=" The Godot project is in \`./${project#"$top"/}\`."; fi
+  say "writing a starter CLAUDE.md in $top"
+  cat >"$top/CLAUDE.md" <<EOF
+# $title: how to work here
+
+$title is a game made in Godot $version${look:+ ($look)}.$where_line
+
+## Rules
+
+- Load the \`godot:godot-workflow\` skill before working here. It says how to run, check and drive the
+  game on this machine.
+- Before building a system, load the matching \`godot-prompter:*\` skill, and agree the design with the
+  owner for anything bigger than a small fix.
+- Run the game with \`godot-run\`, never \`godot\` itself: no window, no sound, its own \`user://\`. Only
+  the owner opens a window or plays sound.
+- Run \`godot-check\` before calling work done, and fix what it reports.
+
+## The game
+
+<!-- What the game is, its main scenes and autoloads, and the decisions made so far. Keep it current. -->
+EOF
+elif ! grep -qsE 'godot-workflow|godot-run' "$top/CLAUDE.md" "$top/AGENTS.md" "$project/CLAUDE.md"; then
+  todo "the project's CLAUDE.md doesn't mention godot-workflow: add a line telling agents to load the godot:godot-workflow skill"
+fi
+
+todo_print
+echo "Open it in Godot with: godot -e --path \"$project\""

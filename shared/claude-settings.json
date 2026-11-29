@@ -14,6 +14,9 @@
     "zoominfo@synced": false
   },
   "permissions": {
+    "allow": [
+      "mcp__godot-mcp-toolkit"
+    ],
     "deny": [
       "Read(~/.ssh/**)",
       "Read(~/.aws/**)",

@@ -61,7 +61,8 @@ These stay, so remove them yourself if you want them gone:
   - the packages, Flatpaks and repos install added
   - GNOME's settings, extensions and dock
   - app data: Neovim's plugins, Claude Code's plugins and MCP servers (claude mcp remove takes
-    blender_official away, as its launcher goes with the links), Claude's skill packs in
+    blender_official away, as its launcher goes with the links, and claude plugin marketplace remove
+    dotfiles takes the godot plugin, which Claude reads from this repo), Claude's skill packs in
     ~/.local/share/claude-skills and their links in ~/.claude/skills, Blender's MCP add-ons and its
     online access, VSCodium's extensions
   - LM Studio and its launcher, in ~/.local/opt/lm-studio, and its models and engines in ~/.lmstudio

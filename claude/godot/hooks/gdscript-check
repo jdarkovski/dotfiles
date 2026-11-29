@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# gdscript-check before|after: claude's godot plugin's hook around each Write and Edit of a .gd file in a
+# godot project (outside its addons/).
+#
+# before: notes whether the file is in gdscript-formatter's style, or new.
+# after:
+#   - gdscript-formatter formats it, but only when it was in its style before the edit, or new, so a file
+#     in another style is never reformatted wholesale;
+#   - godot parses it (--check-only), and a parse error goes back to claude to fix. a class_name godot's
+#     class cache doesn't know yet (a new one) would show as an error, so that refreshes the cache with a
+#     headless import, and checks again. godot also reports a compile error for each autoload in this
+#     mode, as autoloads don't exist yet then; those are ignored;
+#   - gdscript-formatter's lint findings on a formatted file go to claude as context, not as errors.
+#
+# a project that formats with gdtoolkit (gdformatrc, .gdformatrc or gdlintrc) is left to its own tools,
+# and GDSCRIPT_FORMAT=off (in a project's .claude/settings.json "env", say) turns formatting and lint off;
+# the parse check stays. written for linux and macos, and for macos's bash 3.2
+set -uo pipefail
+
+phase=${1:-}
+have() { command -v "$1" >/dev/null 2>&1; }
+have jq || exit 0
+file=$(jq -r '.tool_input.file_path // empty' 2>/dev/null) || exit 0
+[[ $file == *.gd ]] || exit 0
+case $file in
+  /*) ;;
+  *) file=$PWD/$file ;;
+esac
+
+# the project: the nearest folder above the file with a project.godot
+project=$(dirname "$file")
+while [[ ! -f $project/project.godot ]]; do
+  [[ $project != / && -n $project ]] || exit 0
+  project=$(dirname "$project")
+done
+case $file in
+  "$project"/addons/* | "$project"/.godot/*) exit 0 ;;
+esac
+
+format=1
+if [[ ${GDSCRIPT_FORMAT:-} == off ]] || ! have gdscript-formatter ||
+  [[ -e $project/gdformatrc || -e $project/.gdformatrc || -e $project/gdlintrc ]]; then
+  format=0
+fi
+data=${CLAUDE_PLUGIN_DATA:-${TMPDIR:-/tmp}/claude-godot}
+marks=$data/formatted
+mark=$marks/$(printf '%s' "$file" | cksum | cut -d ' ' -f 1)
+
+if [[ $phase == before ]]; then
+  if ((format)); then
+    mkdir -p "$marks"
+    if [[ ! -e $file ]] || gdscript-formatter --check "$file" >/dev/null 2>&1; then
+      : >"$mark"
+    else
+      rm -f "$mark"
+    fi
+  fi
+  exit 0
+fi
+[[ $phase == after && -f $file ]] || exit 0
+
+notes=""
+note() { notes="$notes$1"$'\n'; }
+
+formatted=0
+if ((format)) && [[ -e $mark ]]; then
+  rm -f "$mark"
+  sum=$(cksum <"$file")
+  if out=$(gdscript-formatter "$file" 2>&1); then
+    formatted=1
+    if [[ $(cksum <"$file") != "$sum" ]]; then
+      note "gdscript-formatter reformatted $file: read it again before editing it further."
+    fi
+  else
+    note "gdscript-formatter couldn't format $file ($(printf '%s' "$out" | tr '\r' '\n' | grep -v '^ *$' | tail -n 1)). If Godot reports no parse error, the formatter doesn't know this syntax yet: leave it."
+  fi
+fi
+
+# godot_bin: $GODOT, godot or godot4 on the PATH, or Godot.app on macos
+godot_bin() {
+  local app
+  if [[ -n ${GODOT:-} ]]; then echo "$GODOT"; return 0; fi
+  if have godot; then command -v godot; return 0; fi
+  if have godot4; then command -v godot4; return 0; fi
+  for app in /Applications/Godot.app "$HOME/Applications/Godot.app"; do
+    if [[ -x $app/Contents/MacOS/Godot ]]; then echo "$app/Contents/MacOS/Godot"; return 0; fi
+  done
+  return 1
+}
+
+# limited <secs> <cmd...>: runs cmd, its output to stdout, killed after secs
+limited() {
+  local secs=$1 pid start=$SECONDS
+  shift
+  "$@" 2>&1 </dev/null &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if ((SECONDS - start >= secs)); then
+      kill -KILL "$pid" 2>/dev/null
+      break
+    fi
+    sleep 0.2
+  done
+  wait "$pid" 2>/dev/null
+}
+
+# the godot processes this starts get a user:// of their own (godot reads XDG_DATA_HOME on linux and macos),
+# so they never add logs to the project's real one, rotating its older logs out. on linux that also keeps
+# the mcp toolkit's registry, which an import's editor plugin writes to, away from a real editor's
+godot_env=(GODOT_MCP_RUNTIME=0 "XDG_DATA_HOME=$data/godot-data")
+
+# parse_errors: godot's parse errors for the file (and scripts it loads), each with its "at:" line
+parse_errors() {
+  limited 30 env "${godot_env[@]}" "$godot" --headless --path "$project" --check-only -s "res://${file#"$project"/}" |
+    grep -A 1 'Parse Error' | grep -v '^--$' | head -n 24
+}
+
+# may_import: false on macos while godot runs in a project with the mcp toolkit, as there the toolkit's
+# registry follows HOME, and an import's editor would take over a real editor's entry, then delete it
+may_import() {
+  [[ $(uname -s) == Darwin ]] || return 0
+  grep -qF 'res://addons/godot_mcp_toolkit/plugin.cfg' "$project/project.godot" || return 0
+  ! pgrep -xi godot >/dev/null 2>&1
+}
+
+# stale_class <errors>: true when an error names a class_name declared in the project that godot's class
+# cache doesn't list yet
+stale_class() {
+  local cache=$project/.godot/global_script_class_cache.cfg name
+  for name in $(printf '%s\n' "$1" | sed -nE 's/.*(Identifier|Could not find type|Could not find base class|Could not resolve class) "([A-Za-z_][A-Za-z0-9_]*)".*/\2/p' | sort -u); do
+    if grep -rqsE --include='*.gd' "^class_name[[:space:]]+$name([[:space:]]|\$)" "$project" &&
+      ! grep -qsF "&\"$name\"" "$cache"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+if godot=$(godot_bin); then
+  mkdir -p "$data/godot-data"
+  errors=$(parse_errors)
+  if [[ -n $errors ]] && stale_class "$errors"; then
+    if may_import; then
+      limited 180 env "${godot_env[@]}" "$godot" --headless --path "$project" --import >/dev/null
+      errors=$(parse_errors)
+    else
+      note "Godot reports errors in $file, but they may only be a new class_name its class cache doesn't know yet, which the open editor refreshes when it gets focus: check again later."
+      note "$errors"
+      errors=""
+    fi
+  fi
+  if [[ -n $errors ]]; then
+    {
+      echo "Godot can't parse $file:"
+      printf '%s\n' "$errors"
+      if [[ -n $notes ]]; then printf '%s' "$notes"; fi
+    } >&2
+    exit 2
+  fi
+fi
+
+if ((formatted)); then
+  lint=$(gdscript-formatter lint "$file" 2>/dev/null | head -n 20)
+  if [[ -n $lint ]]; then
+    note "gdscript-formatter's lint findings in $file (style, not errors; fix them if they're yours):"
+    note "$lint"
+  fi
+fi
+if [[ -n $notes ]]; then
+  jq -n --arg context "$notes" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $context}}'
+fi
+exit 0

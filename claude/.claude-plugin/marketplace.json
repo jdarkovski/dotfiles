@@ -1,0 +1,16 @@
+{
+  "name": "dotfiles",
+  "owner": {
+    "name": "dotfiles"
+  },
+  "metadata": {
+    "description": "Claude Code plugins that come with these dotfiles"
+  },
+  "plugins": [
+    {
+      "name": "godot",
+      "source": "./godot",
+      "description": "Godot on this machine: GDScript code intelligence from Godot's own language server, gdscript-formatter and Godot's parse check after each edit, and the godot-workflow skill"
+    }
+  ]
+}

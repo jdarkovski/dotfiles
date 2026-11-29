@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# godot-check [--generic] [--no-boot] [path]: checks a godot project the way claude should before calling
+# work done. a project with its own tools/check runs that; otherwise: a headless import, every script outside
+# addons/ compiled, the main scene booted for a few seconds (with its own user://), and the GUT or
+# gdUnit4 tests. godot exits 0 even when a script fails to parse, so each step's output is scanned too.
+# style (gdscript-formatter) is reported but doesn't fail. exits 1 when a step fails
+set -euo pipefail
+dotfiles=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../..
+# shellcheck source-path=SCRIPTDIR source=../../../../lib.sh
+source "$dotfiles/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../../../../shared/platform.sh
+source "$dotfiles/shared/platform.sh"
+# shellcheck source-path=SCRIPTDIR source=../../../../shared/godot.sh
+source "$dotfiles/shared/godot.sh"
+
+generic=0 boot=1 where=$PWD
+while (($#)); do
+  case $1 in
+    --generic) generic=1; shift ;;
+    --no-boot) boot=0; shift ;;
+    -h | --help)
+      echo "usage: godot-check [--generic] [--no-boot] [path]"
+      echo "  --generic  skip the project's own tools/check and run the steps here"
+      echo "  --no-boot  don't boot the main scene"
+      exit 0
+      ;;
+    -*) die "unknown option $1" ;;
+    *) where=$1; shift ;;
+  esac
+done
+project=$(godot_project "$where") || die "no project.godot in $where, above it, or in its ./game"
+if ((!generic)); then
+  top=$(git -C "$project" rev-parse --show-toplevel 2>/dev/null) || top=$project
+  for check in "$project/tools/check" "$top/tools/check"; do
+    if [[ -x $check ]]; then
+      say "running the project's own $check (--generic skips it)"
+      exec "$check"
+    fi
+  done
+fi
+godot=$(godot_bin) || die "no godot: set GODOT, or put godot on the PATH"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+errors='SCRIPT ERROR|Parse Error|Compile Error|USER ERROR|^ERROR:|Program crashed'
+expected='leaked at exit|still in use at exit|in use exist at exit|ObjectDB instances were leaked'
+
+# limited <secs> <log> <cmd...>: runs cmd with its output in log, killed after secs (status 124)
+limited() {
+  local secs=$1 log=$2 pid status=0 start=$SECONDS
+  shift 2
+  "$@" >"$log" 2>&1 </dev/null &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if ((SECONDS - start >= secs)); then
+      kill -KILL "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      echo "godot-check: stopped after ${secs}s" >>"$log"
+      return 124
+    fi
+    sleep 1
+  done
+  wait "$pid" || status=$?
+  return "$status"
+}
+
+# step <name> <secs> <cmd...>: one PASS or FAIL line; a step fails on its status or an error in its output
+step() {
+  local name=$1 secs=$2 log=$tmp/$1.log status=0 found
+  shift 2
+  limited "$secs" "$log" "$@" || status=$?
+  found=$(grep -E "$errors" "$log" | grep -vE "$expected" | head -n 25 || true)
+  if ((status == 0)) && [[ -z $found ]]; then
+    printf 'PASS  %s\n' "$name"
+    return 0
+  fi
+  printf 'FAIL  %s%s\n' "$name" "$( ((status)) && echo " (status $status)")"
+  if [[ -n $found ]]; then printf '%s\n' "$found"; else tail -n 25 "$log"; fi | sed 's/^/      /'
+  failed=1
+}
+
+# scripts compile in the first frame, once the project's autoloads exist; in _init they don't yet
+cat >"$tmp/compile.gd" <<'EOF'
+extends SceneTree
+
+var _done := false
+
+
+func _process(_delta: float) -> bool:
+	if _done:
+		return false
+	_done = true
+	var paths: PackedStringArray = []
+	_collect("res://", paths)
+	var failed := 0
+	for path in paths:
+		if ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) == null:
+			printerr("godot-check: doesn't load: ", path)
+			failed += 1
+	print("godot-check: compiled %d scripts" % paths.size())
+	quit(1 if failed else 0)
+	return false
+
+
+func _collect(dir: String, out: PackedStringArray) -> void:
+	for sub in DirAccess.get_directories_at(dir):
+		if sub.begins_with(".") or (dir == "res://" and sub == "addons"):
+			continue
+		var path := dir.path_join(sub)
+		if FileAccess.file_exists(path.path_join(".gdignore")):
+			continue
+		_collect(path, out)
+	for file in DirAccess.get_files_at(dir):
+		if file.get_extension() == "gd":
+			out.append(dir.path_join(file))
+EOF
+
+say "checking $project"
+# a run's own user:// (godot reads XDG_DATA_HOME on linux and macos), so a boot never touches the real
+# save; the mcp runtime stays off
+mkdir -p "$project/.godot/godot-check/data"
+run_env=(GODOT_MCP_RUNTIME=0 "XDG_DATA_HOME=$project/.godot/godot-check/data")
+
+# an import starts godot's editor, which loads the mcp toolkit's editor plugin. on linux, the toolkit's
+# registry follows XDG_DATA_HOME, so it stays away from a real editor's entry; on macos it follows HOME,
+# so the import waits for godot to be closed there
+if [[ $(os_id) == macos ]] && grep -qF "$GODOT_MCP_PLUGIN" "$project/project.godot" && running godot Godot; then
+  echo "SKIP  import: Godot is open, and on macOS an import's editor would take over the MCP toolkit's hold on it"
+else
+  step import 900 env "${run_env[@]}" "$godot" --headless --path "$project" --import
+fi
+step scripts 300 env "${run_env[@]}" "$godot" --headless --path "$project" -s "$tmp/compile.gd"
+if ((boot)); then
+  if grep -q '^run/main_scene=' "$project/project.godot"; then
+    step boot 120 env "${run_env[@]}" "$godot" --headless --path "$project" --quit-after 300
+  else
+    echo "SKIP  boot: no main scene"
+  fi
+fi
+
+tests=""
+for d in tests test; do
+  if [[ -d $project/$d ]]; then tests=$d; break; fi
+done
+if [[ -f $project/addons/gut/gut_cmdln.gd ]]; then
+  gut=(-s addons/gut/gut_cmdln.gd -gexit)
+  if [[ -f $project/.gutconfig.json ]]; then
+    gut+=(-gconfig=.gutconfig.json)
+  elif [[ -n $tests ]]; then
+    gut+=("-gdir=res://$tests" -ginclude_subdirs)
+  fi
+  step gut 900 env "${run_env[@]}" "$godot" --headless --path "$project" "${gut[@]}"
+  if ! grep -qE '^Tests +[1-9]' "$tmp/gut.log"; then
+    echo "      no GUT tests ran"
+  fi
+elif [[ -f $project/addons/gdUnit4/bin/GdUnitCmdTool.gd ]]; then
+  if [[ -n $tests ]]; then
+    step gdunit4 900 env "${run_env[@]}" "$godot" --headless --path "$project" \
+      -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a "res://$tests" --ignoreHeadlessMode
+  else
+    echo "SKIP  gdunit4: no tests/ or test/ folder"
+  fi
+else
+  echo "SKIP  tests: no GUT or gdUnit4 in addons/"
+fi
+
+# style, reported only: gdscript-formatter's, unless the project formats with gdtoolkit (gdformatrc)
+if have gdscript-formatter && [[ ! -e $project/gdformatrc && ! -e $project/.gdformatrc && ! -e $project/gdlintrc ]]; then
+  count=$(cd "$project" && find . -name '*.gd' -not -path './addons/*' -not -path './.godot/*' | wc -l | tr -d ' ')
+  unformatted=$(cd "$project" && gdscript-formatter --check -x addons -x .godot . 2>&1 | grep -c '\.gd$' || true)
+  lint=$(cd "$project" && gdscript-formatter lint -x addons -x .godot . 2>/dev/null | grep -c '\.gd:[0-9]' || true)
+  echo "NOTE  style: $count scripts, $unformatted not in gdscript-formatter's style, $lint lint findings (not a failure)"
+fi
+exit "$failed"

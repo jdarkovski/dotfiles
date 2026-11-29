@@ -120,21 +120,24 @@ os_id() {
   esac
 }
 
-# gh_release <owner/repo>: the latest release, as json
+# gh_release <owner/repo> [tag]: the release with that tag, or else the latest, as json
 gh_release() {
+  local path=releases/latest
+  if [[ -n ${2:-} ]]; then path=releases/tags/$2; fi
   if have gh && gh auth status >/dev/null 2>&1; then
-    gh api "repos/$1/releases/latest"
+    gh api "repos/$1/$path"
   else
-    curl -fsSL "https://api.github.com/repos/$1/releases/latest"
+    curl -fsSL "https://api.github.com/repos/$1/$path"
   fi
 }
 
 # gh_tag <owner/repo>: the latest release's tag
 gh_tag() { gh_release "$1" | jq -r '.tag_name // empty'; }
 
-# gh_asset <owner/repo> <regex>: the download url of the latest release's first matching asset
+# gh_asset <owner/repo> <regex> [tag]: the download url of the first matching asset of the release with
+# that tag, or else of the latest
 gh_asset() {
-  gh_release "$1" | jq -r --arg re "$2" '[.assets[] | select(.name | test($re))][0].browser_download_url // empty'
+  gh_release "$1" "${3:-}" | jq -r --arg re "$2" '[.assets[] | select(.name | test($re))][0].browser_download_url // empty'
 }
 
 # fetch <url> <dest>: downloads to dest.part and moves it into place only once it's complete

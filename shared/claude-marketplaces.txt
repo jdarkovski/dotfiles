@@ -1,6 +1,7 @@
 # claude code's plugin marketplaces, besides its built-in anthropic-plugin-directory: the name each one
-# calls itself, then its github repo
+# calls itself, then its github repo, or ./path for a folder in this repo
 claude-plugins-official anthropics/claude-plugins-official
 skillsmith jame581/skillsmith
 impeccable pbakaus/impeccable
 humanizer blader/humanizer
+dotfiles ./claude
