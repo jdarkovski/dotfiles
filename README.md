@@ -11,12 +11,15 @@ and Claude Code. A headless Ubuntu Server gets the shell, git, tmux and Neovim, 
 
 ## Install
 
+Fork this repository first: your machines follow your copy, which `dot update` pulls, and
+`<your-account>` below is the account that holds it.
+
 On Fedora:
 
 ```sh
 sudo dnf install -y git gh
 gh auth login --web --git-protocol https --scopes admin:public_key,admin:ssh_signing_key
-gh repo clone theintonerzero/dotfiles ~/dotfiles
+gh repo clone <your-account>/dotfiles ~/dotfiles
 ~/dotfiles/install.sh
 ```
 
@@ -27,7 +30,7 @@ On macOS, where Homebrew comes first, and brings Apple's Command Line Tools with
 eval "$(/opt/homebrew/bin/brew shellenv)"
 brew install gh
 gh auth login --web --git-protocol https --scopes admin:public_key,admin:ssh_signing_key
-gh repo clone theintonerzero/dotfiles ~/dotfiles
+gh repo clone <your-account>/dotfiles ~/dotfiles
 ~/dotfiles/install.sh
 ```
 
@@ -35,7 +38,7 @@ On Ubuntu Server, as yourself and not as root:
 
 ```sh
 sudo apt-get install -y git
-git clone https://github.com/theintonerzero/dotfiles ~/dotfiles
+git clone https://github.com/<your-account>/dotfiles ~/dotfiles
 ~/dotfiles/install.sh
 ```
 

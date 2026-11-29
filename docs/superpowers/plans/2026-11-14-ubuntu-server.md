@@ -160,7 +160,7 @@
 **Files:**
 - Modify: `README.md`, `CHANGELOG.md`
 
-- [ ] **Step 1: README:** the status row becomes `| Ubuntu Server 24.04 and 26.04 | Done |`; an install block for Ubuntu (`sudo apt-get install -y git`, `git clone https://github.com/theintonerzero/dotfiles ~/dotfiles`, `~/dotfiles/install.sh`), saying it asks nothing and signs in to nothing; one "What you get" row, "On Ubuntu Server", naming what a server gets and what it leaves out, the Neovim limits included; the lists table gains `ubuntu/packages.txt`, `ubuntu/tools.txt` and `ubuntu/home.txt`; the Tests section mentions `tests/container.sh`. `tests/test_steps.sh` gains: the README has the Ubuntu block and no `Not yet` row for it.
+- [ ] **Step 1: README:** the status row becomes `| Ubuntu Server 24.04 and 26.04 | Done |`; an install block for Ubuntu (`sudo apt-get install -y git`, `git clone https://github.com/<your-account>/dotfiles ~/dotfiles`, `~/dotfiles/install.sh`), saying it asks nothing and signs in to nothing; one "What you get" row, "On Ubuntu Server", naming what a server gets and what it leaves out, the Neovim limits included; the lists table gains `ubuntu/packages.txt`, `ubuntu/tools.txt` and `ubuntu/home.txt`; the Tests section mentions `tests/container.sh`. `tests/test_steps.sh` gains: the README has the Ubuntu block and no `Not yet` row for it.
 - [ ] **Step 2: CHANGELOG:** one Added entry under Unreleased, wrapped at 100.
 - [ ] **Step 3: Run** `bash tests/run.sh`, shellcheck over every shell file, both container runs once more, and `git grep` for anything the Global Constraints forbid.
 - [ ] **Step 4: Commit** `docs: ubuntu server is done`.

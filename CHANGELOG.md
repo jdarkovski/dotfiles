@@ -319,7 +319,7 @@ First release, for Fedora 44 Workstation with GNOME.
   for GitHub, Godot, Bevy, Blender, Playwright and REA.
 - Kanagawa Dragon in Ghostty, the prompt, Neovim and VSCodium.
 
-[1.2.0]: https://github.com/theintonerzero/dotfiles/releases/tag/v1.2.0
-[1.1.0]: https://github.com/theintonerzero/dotfiles/releases/tag/v1.1.0
-[1.0.1]: https://github.com/theintonerzero/dotfiles/releases/tag/v1.0.1
-[1.0.0]: https://github.com/theintonerzero/dotfiles/releases/tag/v1.0.0
+[1.2.0]: ../../releases/tag/v1.2.0
+[1.1.0]: ../../releases/tag/v1.1.0
+[1.0.1]: ../../releases/tag/v1.0.1
+[1.0.0]: ../../releases/tag/v1.0.0

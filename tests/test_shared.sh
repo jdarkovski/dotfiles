@@ -10,15 +10,15 @@ source "$(dirname "$0")/helpers.sh"
 # the computer's name
 (
   load macos
-  stub scutil '[[ $1 == --get ]] && echo Zero'
-  eq "reads the name" Zero "$(current_hostname)"
-  eq "local name" Zeros-Mac "$(hostname_local "Zero's Mac")"
-  NEW_HOSTNAME="Zero's Mac" set_hostname >/dev/null
-  called "scutil --set ComputerName Zero's Mac"
-  called "scutil --set LocalHostName Zeros-Mac"
-  called "scutil --set HostName Zeros-Mac"
+  stub scutil '[[ $1 == --get ]] && echo Sam'
+  eq "reads the name" Sam "$(current_hostname)"
+  eq "local name" Sams-Mac "$(hostname_local "Sam's Mac")"
+  NEW_HOSTNAME="Sam's Mac" set_hostname >/dev/null
+  called "scutil --set ComputerName Sam's Mac"
+  called "scutil --set LocalHostName Sams-Mac"
+  called "scutil --set HostName Sams-Mac"
   : >"$T/calls"
-  NEW_HOSTNAME=Zero set_hostname
+  NEW_HOSTNAME=Sam set_hostname
   not_called "--set"
 )
 

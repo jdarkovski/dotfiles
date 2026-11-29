@@ -71,7 +71,7 @@ eq "ubuntu install" "not_root keep_sudo system_install tools_install link_home s
 eq "ubuntu update" "not_root keep_sudo system_update tools_update link_home shell_update neovim_update neovim_parsers " "$(NEOVIM_CMD=true order ubuntu os_update)"
 eq "ubuntu uninstall" "not_root unlink_home neovim_uninstall " "$(order ubuntu os_uninstall)"
 ok "readme has ubuntu's steps" grep -q 'sudo apt-get install -y git' "$REPO/README.md"
-ok "readme clones over https on ubuntu, with no sign-in" grep -qF 'git clone https://github.com/theintonerzero/dotfiles ~/dotfiles' "$REPO/README.md"
+ok "readme clones over https on ubuntu, with no sign-in" grep -qF 'git clone https://github.com/<your-account>/dotfiles ~/dotfiles' "$REPO/README.md"
 no "readme no longer says not yet for ubuntu" grep -q 'Ubuntu Server.*Not yet' "$REPO/README.md"
 ok "readme lists ubuntu's lists" grep -q 'ubuntu/tools.txt' "$REPO/README.md"
 ok "readme names the container test" grep -q 'tests/container.sh' "$REPO/README.md"

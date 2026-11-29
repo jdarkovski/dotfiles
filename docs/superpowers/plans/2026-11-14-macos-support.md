@@ -403,12 +403,12 @@ if [[ -x $g ]]; then ok "ghostty accepts its config" "$g" +validate-config --con
 source "$(dirname "$0")/helpers.sh"
 
 ( load macos
-  stub scutil '[[ $1 == --get ]] && echo Zero'
-  eq "reads the name" Zero "$(current_hostname)"
-  eq "local name" Zeros-Mac "$(hostname_local "Zero's Mac")"
-  NEW_HOSTNAME="Zero's Mac" set_hostname >/dev/null
-  called "scutil --set ComputerName Zero's Mac"; called "scutil --set LocalHostName Zeros-Mac"; called "scutil --set HostName Zeros-Mac"
-  : >"$T/calls"; NEW_HOSTNAME=Zero set_hostname; not_called "--set" )
+  stub scutil '[[ $1 == --get ]] && echo Sam'
+  eq "reads the name" Sam "$(current_hostname)"
+  eq "local name" Sams-Mac "$(hostname_local "Sam's Mac")"
+  NEW_HOSTNAME="Sam's Mac" set_hostname >/dev/null
+  called "scutil --set ComputerName Sam's Mac"; called "scutil --set LocalHostName Sams-Mac"; called "scutil --set HostName Sams-Mac"
+  : >"$T/calls"; NEW_HOSTNAME=Sam set_hostname; not_called "--set" )
 
 ( load macos; fzf_tab() { :; }; atuin_import() { :; }; btop_colours() { :; }
   stub dscl 'echo "UserShell: /bin/zsh"'; shell_install; not_called chsh
@@ -819,7 +819,7 @@ The OS table says `macOS 27 (Apple Silicon) | Done`. "Install" gets a macOS bloc
 eval "$(/opt/homebrew/bin/brew shellenv)"
 brew install gh
 gh auth login --web --git-protocol https --scopes admin:public_key,admin:ssh_signing_key
-gh repo clone theintonerzero/dotfiles ~/dotfiles
+gh repo clone <your-account>/dotfiles ~/dotfiles
 ~/dotfiles/install.sh
 ```
 
