@@ -87,10 +87,10 @@ godot-run -n 3 -t 40 -- --autotest=join             # 3 copies at once, for mult
 
 ## Checking: godot-check
 
-`godot-check` runs the project's own `tools/check` when it has one (`--generic` skips it). Otherwise:
-a headless import, every script outside `addons/` compiled, the main scene booted (`--no-boot` skips
-it), and the GUT or gdUnit4 tests. Style is reported but doesn't fail. Fix every failure, and every
-warning in your own code.
+`godot-check` runs the project's own `tools/check` when it has one (`--generic` skips it).
+Otherwise: a headless import, every script outside `addons/` compiled, the main scene booted
+(`--no-boot` skips it), and the GUT or gdUnit4 tests, where a GUT run in which no test ran fails.
+Style is reported but doesn't fail. Fix every failure, and every warning in your own code.
 
 ## The Godot MCP toolkit
 

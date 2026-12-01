@@ -92,7 +92,8 @@ All notable changes to this project are documented here. The format is based on
   touched, and on Linux a memory cap; `-n` starts several copies at once for multiplayer tests. It
   fails on script errors and crashes.
 - `godot-check` runs a project's own `tools/check`, or else a headless import, every script
-  compiled, a boot of the main scene and the GUT or gdUnit4 tests, with style reported.
+  compiled, a boot of the main scene and the GUT or gdUnit4 tests, with style reported. A GUT run in
+  which no test ran fails, as when a `.gutconfig.json` is left naming a test that has gone.
 - Godot reloads scripts changed on disk, by Claude say, without asking.
 - The global `CLAUDE.md` has a GodotPrompter section.
 - These dotfiles' second Claude Code plugin, `repo`, in `claude/repo`, for professional repositories:

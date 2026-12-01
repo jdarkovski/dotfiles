@@ -2,8 +2,9 @@
 # godot-check [--generic] [--no-boot] [path]: checks a godot project the way claude should before calling
 # work done. a project with its own tools/check runs that; otherwise: a headless import, every script outside
 # addons/ compiled, the main scene booted for a few seconds (with its own user://), and the GUT or
-# gdUnit4 tests. godot exits 0 even when a script fails to parse, so each step's output is scanned too.
-# style (gdscript-formatter) is reported but doesn't fail. exits 1 when a step fails
+# gdUnit4 tests. godot exits 0 even when a script fails to parse, so each step's output is scanned too,
+# and GUT exits 0 when no test ran, so a GUT run must report one. style (gdscript-formatter) is reported
+# but doesn't fail. exits 1 when a step fails
 set -euo pipefail
 dotfiles=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../..
 # shellcheck source-path=SCRIPTDIR source=../../../../lib.sh
@@ -65,12 +66,21 @@ limited() {
   return "$status"
 }
 
-# step <name> <secs> <cmd...>: one PASS or FAIL line; a step fails on its status or an error in its output
+# step [--require <pattern> <why>] <name> <secs> <cmd...>: one PASS or FAIL line; a step fails on its
+# status, an error in its output, or, with --require, output in which no line matches the pattern
 step() {
+  local require='' why=''
+  if [[ $1 == --require ]]; then
+    require=$2 why=$3
+    shift 3
+  fi
   local name=$1 secs=$2 log=$tmp/$1.log status=0 found
   shift 2
   limited "$secs" "$log" "$@" || status=$?
   found=$(grep -E "$errors" "$log" | grep -vE "$expected" | head -n 25 || true)
+  if [[ -z $found && -n $require ]] && ! grep -qE "$require" "$log"; then
+    found=$why
+  fi
   if ((status == 0)) && [[ -z $found ]]; then
     printf 'PASS  %s\n' "$name"
     return 0
@@ -150,10 +160,9 @@ if [[ -f $project/addons/gut/gut_cmdln.gd ]]; then
   elif [[ -n $tests ]]; then
     gut+=("-gdir=res://$tests" -ginclude_subdirs)
   fi
-  step gut 900 env "${run_env[@]}" "$godot" --headless --path "$project" "${gut[@]}"
-  if ! grep -qE '^Tests +[1-9]' "$tmp/gut.log"; then
-    echo "      no GUT tests ran"
-  fi
+  # a .gutconfig.json left naming a test that has gone, say, runs nothing, and GUT calls that a pass
+  step --require '^Tests +[1-9]' 'no GUT tests ran' gut 900 \
+    env "${run_env[@]}" "$godot" --headless --path "$project" "${gut[@]}"
 elif [[ -f $project/addons/gdUnit4/bin/GdUnitCmdTool.gd ]]; then
   if [[ -n $tests ]]; then
     step gdunit4 900 env "${run_env[@]}" "$godot" --headless --path "$project" \
