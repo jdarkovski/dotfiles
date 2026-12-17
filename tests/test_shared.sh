@@ -100,6 +100,69 @@ eq "fedora formatter" '^gdscript-formatter-.*-linux-x86_64\.zip$' "$(load fedora
   no "godot open, settings left" test -e "$f"
 )
 
+# godot itself, on linux: the newest stable release, a new release's settings started from the last one's
+eq "godot tag" 4.8.stable "$(load fedora && godot_tag_version 4.8-stable)"
+eq "godot point tag" 4.7.2.stable "$(load fedora && godot_tag_version 4.7.2-stable)"
+(
+  load fedora
+  stub uname 'echo x86_64'
+  re=$(godot_engine_asset)
+  ok "the standard build" grep -qE "$re" <<<Godot_v4.8-stable_linux.x86_64.zip
+  no "not the .net build" grep -qE "$re" <<<Godot_v4.8-stable_mono_linux_x86_64.zip
+  no "not the 32-bit build" grep -qE "$re" <<<Godot_v4.8-stable_linux.x86_32.zip
+)
+(
+  load fedora
+  stub pgrep 'exit 1'
+  stub rpm 'exit 1'
+  godot_launcher() { echo "launcher $1" >>"$T/calls"; }
+  stub uname 'echo x86_64'
+  stub_download zip
+  sum=$(sha256sum "$T/download" | awk '{ print $1 }')
+  release() { printf '{"tag_name":"%s","assets":[{"name":"Godot_v4.8-stable_linux.x86_64.zip","browser_download_url":"https://example.invalid/g.zip","digest":"sha256:%s"}]}' "$1" "$2"; }
+  gh_release() { release 4.8-stable "$sum"; }
+  stub unzip 'while (($#)); do [[ $1 == -d ]] && d=$2; shift; done; mkdir -p "$d"
+printf "#!/bin/bash\necho 4.8.stable.official.abc\n" >"$d/Godot_v4.8-stable_linux.x86_64"'
+  godot_engine >/dev/null
+  eq "installs the newest" 4.8.stable.official.abc "$("$HOME/.local/bin/godot" --version)"
+  called "launcher 4.8-stable"
+  : >"$T/calls"
+  stub unzip 'echo unzip >>"$T/calls"'
+  godot_engine >/dev/null
+  not_called unzip
+  gh_release() { release 3.6.3-stable "$sum"; }
+  godot_engine 2>/dev/null
+  eq "a 3.x release isn't an update" 4.8.stable.official.abc "$("$HOME/.local/bin/godot" --version)"
+  gh_release() { release 4.9-stable 0000; }
+  : >"$T/calls"
+  ok "a bad checksum is said" grep -qF "doesn't match" <(godot_engine 2>&1)
+  not_called unzip
+  eq "and nothing is installed" 4.8.stable.official.abc "$("$HOME/.local/bin/godot" --version)"
+)
+(
+  load fedora
+  stub pgrep 'exit 1'
+  stub godot 'echo 4.8.stable.official'
+  d=$HOME/.config/godot
+  mkdir -p "$d"
+  printf '[resource]\nmine = 1\n' >"$d/editor_settings-4.6.tres"
+  printf '[resource]\nmine = 2\n' >"$d/editor_settings-4.7.tres"
+  godot_settings >/dev/null
+  ok "4.8 starts from 4.7's settings" grep -qx 'mine = 2' "$d/editor_settings-4.8.tres"
+  ok "and gets neovim" grep -qF 'godot-nvim' "$d/editor_settings-4.8.tres"
+)
+
+# the godot mcp toolkit: a todo only for a release newer than the pin
+(
+  load fedora
+  gh_tag() { echo "v$GODOT_MCP_VERSION"; }
+  godot_mcp_release
+  eq "the pin is the newest" 0 "${#TODOS[@]}"
+  gh_tag() { echo v99.0.0; }
+  godot_mcp_release
+  ok "a newer release is said" grep -qF 99.0.0 <<<"${TODOS[*]}"
+)
+
 # lm studio, open under its macos name
 (
   load macos

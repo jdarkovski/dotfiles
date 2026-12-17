@@ -22,3 +22,4 @@ malcontent-control   # parental controls; settings still needs malcontent itself
 malcontent-ui-libs
 gnome-calculator
 gnome-calendar
+godot   # shared/godot.sh installs the godot project's own newest release, as fedora's falls behind

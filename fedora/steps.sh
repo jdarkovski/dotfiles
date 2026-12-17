@@ -66,6 +66,7 @@ These stay, so remove them yourself if you want them gone:
     packs in ~/.local/share/claude-skills and their links in ~/.claude/skills, Blender's MCP add-ons
     and its online access, VSCodium's extensions
   - LM Studio and its launcher, in ~/.local/opt/lm-studio, and its models and engines in ~/.lmstudio
+  - Godot, in ~/.local/bin/godot, and its launcher, icon and file type in ~/.local/share
   - the Unity CLI in ~/.local/bin (unity self-uninstall removes it), and Unity's editors and settings
   - your git identity in ~/.config/git/local and your SSH key
 NOTES

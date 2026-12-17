@@ -62,7 +62,6 @@ python3-opencv
 python3-numpy
 python3-scipy
 python3-pillow
-godot
 unityhub
 obs-studio
 gnome-tweaks

@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- `dot update` says when the Godot MCP toolkit has a release newer than the one these dotfiles pin.
 - Location services and automatic problem reports are off, and Coverflow Alt-Tab has a white
   background.
 - Steam's "GPU accelerated rendering in web views" (Interface > Advanced) is off. Like Steam's other
@@ -182,6 +183,11 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- On Fedora, Godot is the Godot project's own newest stable release, in `~/.local/bin/godot`,
+  checked against the checksum GitHub publishes, with its launcher, icon and project file type, in
+  place of Fedora's package, which falls behind (Fedora 45 stays on 4.7.1 while Godot is on 4.8).
+  `dot install` removes Fedora's package. `dot update` moves Godot to each new stable release, and a
+  release with no editor settings yet starts from the last one's.
 - The prompt names the computer on every machine, in a pill before the folder, and no longer only
   over SSH.
 - Claude's commits and pull requests carry no claude.ai session link (`attribution.sessionUrl` is
