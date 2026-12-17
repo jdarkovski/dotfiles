@@ -35,7 +35,9 @@ rocm_install() {
       return 0
     fi
   fi
-  if have rocminfo && ! rocminfo 2>/dev/null | grep -qE '^[[:space:]]+Name:[[:space:]]+gfx[0-9]'; then
+  # grep reads all of rocminfo's report: grep -q would stop at the gpu, rocminfo would die writing the
+  # rest, and with pipefail the gpu it found would count as missing
+  if have rocminfo && ! rocminfo 2>/dev/null | grep -E '^[[:space:]]+Name:[[:space:]]+gfx[0-9]' >/dev/null; then
     warn "rocm is installed, but rocminfo doesn't see your gpu"
   fi
 }

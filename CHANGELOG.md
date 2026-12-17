@@ -242,6 +242,11 @@ All notable changes to this project are documented here. The format is based on
   Neovim, Mason has only an Intel netcoredbg for a Mac, which one without Rosetta can't run, so
   Mason installs none there, one it left is removed, and Neovim runs a copy of the extension's, kept
   in `~/.local/opt/netcoredbg` with a `netcoredbg` command in `~/.local/bin`. Fedora keeps Mason's.
+- `dot install` no longer warns that rocminfo doesn't see an AMD GPU it does see. The check stopped
+  reading at the GPU, so rocminfo died writing the rest of its report, and the check took that as
+  a failure.
+- Claude's code-review plugin is asked for as `code-review-anthropics` again, the name Anthropic's
+  directory lists it under, so `dot install` no longer warns that it can't find it.
 
 ## [1.2.0] - 2026-10-31
 

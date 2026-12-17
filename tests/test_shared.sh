@@ -152,6 +152,17 @@ printf "#!/bin/bash\necho 4.8.stable.official.abc\n" >"$d/Godot_v4.8-stable_linu
   ok "and gets neovim" grep -qF 'godot-nvim' "$d/editor_settings-4.8.tres"
 )
 
+# rocm: a gpu rocminfo lists is no warning, however long its report goes on after it
+(
+  load fedora
+  amd_gpu() { :; }
+  stub rpm 'exit 0'
+  stub rocminfo 'printf "  Name:                    gfx1201\n"; yes "  Name:                    more" | head -n 200000'
+  eq "the gpu is seen" "" "$(rocm_install 2>&1)"
+  stub rocminfo 'printf "  Name:                    AMD Ryzen\n"'
+  ok "no gpu is said" grep -qF "doesn't see your gpu" <(rocm_install 2>&1)
+)
+
 # the godot mcp toolkit: a todo only for a release newer than the pin
 (
   load fedora
