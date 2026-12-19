@@ -1,11 +1,12 @@
 // extension.js: an icon in the top bar with what dot update would bring. the checks are dotfiles-updates',
-// in a process of its own; this shows the file it writes, and starts dot update in ghostty
+// in a process of its own; this shows the file it writes, and opens updater.js, the window that updates
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
 import Pango from 'gi://Pango';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -13,6 +14,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+import * as Progress from './progress.js';
 import * as State from './state.js';
 
 Gio._promisify(Gio.Subprocess.prototype, 'wait_check_async');
@@ -22,6 +24,9 @@ const CHECKER = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'dot
 const STATE = GLib.build_filenamev([GLib.get_user_cache_dir(), 'dotfiles-updates', 'state.json']);
 // there while dot update runs, with its pid (update_mark, in lib.sh)
 const MARK = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'dotfiles-update.pid']);
+// how far that update is, a line at a time (progress, in lib.sh)
+const PROGRESS = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'dotfiles-update.progress']);
+const UPDATER = 'dotfiles.Updater.desktop';
 const TITLES = {dotfiles: 'Dotfiles', packages: 'Fedora packages', flatpaks: 'Flatpaks'};
 
 const LOGIN_DELAY = 30;
@@ -81,8 +86,12 @@ class Indicator extends PanelMenu.Button {
 
         this._buildMenu();
 
-        this._monitor = Gio.File.new_for_path(MARK).monitor_file(Gio.FileMonitorFlags.NONE, null);
-        this._monitor.connect('changed', () => this._syncUpdating());
+        this._monitors = [[MARK, () => this._syncUpdating()], [PROGRESS, () => this._showUpdate()]]
+            .map(([path, callback]) => {
+                const monitor = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.NONE, null);
+                monitor.connect('changed', callback);
+                return monitor;
+            });
         this._updating = this._updateRuns();
         const ended = updateSeen && !this._updating;
         updateSeen = this._updating;
@@ -131,7 +140,7 @@ class Indicator extends PanelMenu.Button {
         }
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
-        this._update = this.menu.addAction('Update now', () => this._startUpdate());
+        this._update = this.menu.addAction('Update now', () => this._openUpdater());
         this._again = new StayOpenItem('Check again', () => this._check(['--refresh']));
         this._checked = detail(this._again);
         this.menu.addMenuItem(this._again);
@@ -236,8 +245,7 @@ class Indicator extends PanelMenu.Button {
         for (const name in this._rows)
             this._showRow(this._rows[name], this._state?.[name]);
 
-        this._update.label.text = this._updating ? 'Updating…' : 'Update now';
-        this._update.setSensitive(!this._updating);
+        this._showUpdate();
         this._checked.text = this._checking ? 'checking…' : State.checkedText(this._state, now());
         this._again.setSensitive(!this._checking && !this._updating);
         this._news.setSensitive(!!this._state?.changelog);
@@ -262,16 +270,29 @@ class Indicator extends PanelMenu.Button {
         row.setSensitive(items.length > 0);
     }
 
-    async _startUpdate() {
-        try {
-            const process = Gio.Subprocess.new(
-                ['ghostty', '+new-window', `--working-directory=${GLib.get_home_dir()}`, '-e', CHECKER, 'run'],
-                Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
-            await process.wait_check_async(this._cancellable);
-        } catch (e) {
-            if (!this._cancellable.is_cancelled())
-                Main.notifyError("Couldn't open Ghostty to update", e.message);
+    // the button, or while an update runs how far it is; one in a window can be gone back to
+    _showUpdate() {
+        let label = 'Update now', open = true;
+        if (this._updating) {
+            let progress = Progress.parse('');
+            try {
+                progress = Progress.parse(new TextDecoder().decode(GLib.file_get_contents(PROGRESS)[1]));
+            } catch {
+                // it has only just begun
+            }
+            label = progress.total ? `Updating… ${progress.number} of ${progress.total}` : 'Updating…';
+            open = progress.window;
         }
+        this._update.label.text = label;
+        this._update.setSensitive(open);
+    }
+
+    _openUpdater() {
+        const app = Shell.AppSystem.get_default().lookup_app(UPDATER);
+        if (app)
+            app.activate();
+        else
+            Main.notifyError("Couldn't open the update window", 'Run dot update in a terminal instead.');
     }
 
     _openChangelog() {
@@ -284,7 +305,7 @@ class Indicator extends PanelMenu.Button {
 
     destroy() {
         this._cancellable.cancel();
-        this._monitor.cancel();
+        this._monitors.forEach(monitor => monitor.cancel());
         for (const id of this._timers)
             GLib.source_remove(id);
         this._timers.clear();

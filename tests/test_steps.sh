@@ -15,7 +15,7 @@ order() (
 )
 
 eq "fedora install" "ask_questions keep_sudo set_hostname system_install apps_install link_home shell_install git_install toolchains_install neovim_install vscodium_install godot_install unity_install claude_install gnome_install gaming_install llm_install " "$(order fedora os_install)"
-eq "fedora update" "keep_sudo system_update apps_update link_home shell_update toolchains_update neovim_update vscodium_update unity_update claude_update godot_update gnome_update gaming_update llm_update " "$(order fedora os_update)"
+eq "fedora update" "keep_sudo system_before_update system_update apps_update link_home shell_update toolchains_update neovim_update vscodium_update unity_update claude_update godot_update gnome_update gaming_update llm_update " "$(order fedora os_update)"
 eq "fedora uninstall" "unlink_home gnome_uninstall gaming_uninstall apps_uninstall neovim_uninstall godot_uninstall unity_uninstall " "$(order fedora os_uninstall)"
 ok "fedora's note survives" grep -q "the packages, Flatpaks and repos install added" <<<"$(load fedora && os_uninstall_notes)"
 

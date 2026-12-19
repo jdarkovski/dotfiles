@@ -3,6 +3,8 @@ import System from 'system';
 
 import * as State from '../fedora/home/gnome/.local/share/gnome-shell/extensions/dotfiles-updates@dotfiles/state.js';
 
+import * as Progress from '../fedora/home/gnome/.local/share/gnome-shell/extensions/dotfiles-updates@dotfiles/progress.js';
+
 let failed = false;
 function eq(label, wanted, got) {
     if (wanted === got)
@@ -57,5 +59,38 @@ const broken = source(1, {ok: false});
 eq('a failure waits', false, State.isDue(state({attempted: now - 29 * 60, dotfiles: broken}), now));
 eq('then tries sooner', true, State.isDue(state({attempted: now - 30 * 60, dotfiles: broken}), now));
 eq('due when the clock went back', true, State.isDue(state({attempted: now + HOUR}), now));
+
+// what an update has said so far
+const lines = (...all) => all.map(l => `${l.replace('|', '\t')}\n`).join('');
+const steps = p => p.steps.map(s => `${s.name}:${s.state}`).join(' ');
+const begun = ['start|window', 'step|Dotfiles', 'plan|Snapshot', 'plan|Packages', 'plan|Apps'];
+
+let p = Progress.parse('');
+eq('nothing yet', '0 0  false', `${p.number} ${p.total} ${p.current} ${p.finished}`);
+p = Progress.parse(lines('start|', 'step|Dotfiles'));
+eq('no plan yet', '1 0 Dotfiles false', `${p.number} ${p.total} ${p.current} ${p.window}`);
+p = Progress.parse(lines(...begun, 'step|Snapshot', 'skip|', 'step|Packages'));
+eq('midway', 'Dotfiles:done Snapshot:skipped Packages:now Apps:waiting', steps(p));
+eq('its count', '3 4 Packages true', `${p.number} ${p.total} ${p.current} ${p.window}`);
+p = Progress.parse(lines(...begun, 'step|Snapshot', 'warn|no room', 'step|Packages', 'step|Apps', 'todo|restart', 'todo|restart', 'finished|'));
+eq('the end, with a warning', 'Dotfiles:done Snapshot:warned Packages:done Apps:done', steps(p));
+eq('what went wrong', 'true no room restart', `${p.finished} ${p.warnings} ${p.todos}`);
+p = Progress.parse(lines(...begun, 'step|Snapshot', 'error|no good'));
+eq('an error', 'no good false Snapshot', `${p.error} ${p.finished} ${p.current}`);
+p = Progress.parse(lines('start|', 'step|Dotfiles', 'warn|old', ...begun));
+eq('started again', 'Dotfiles:now Snapshot:waiting Packages:waiting Apps:waiting 0', `${steps(p)} ${p.warnings.length}`);
+eq('a line half written', 'Dotfiles', Progress.parse('start\t\nstep\tDotfiles\nste').current);
+eq('a name half written', 'Dotfiles', Progress.parse('start\t\nstep\tDotfiles\nstep\tFedo').current);
+
+const E = '\x1b';
+eq('colours', '==> pulling the dotfiles', Progress.clean(`${E}[1;34m==>${E}[0m pulling the dotfiles\r`));
+eq('a bar drawn over itself', '[3/4] Installing which 100%',
+    Progress.clean(`[3/4] Installing which   0%${E}]9;4;1;50${E}\\\r${E}[0J[3/4] Installing which 100%\r`));
+eq('a window title', 'hi', Progress.clean(`${E}]0;title\x07hi`));
+eq('cursor hidden', 'Running transaction', Progress.clean(`${E}[?25hRunning transaction\r`));
+eq('downloading', 'Downloading 5 of 38', Progress.packageCount('[ 5/38] mesa-0:26.1 100% | 1 MiB', false));
+eq('installing', 'Installing 12 of 40', Progress.packageCount('[12/40] Upgrading mesa 100%', true));
+eq('the total line', '', Progress.packageCount('[38/38] Total  100% | 1 MiB', false));
+eq('another line', '', Progress.packageCount('Repositories loaded.', false));
 
 System.exit(failed ? 1 : 0);

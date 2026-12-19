@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Dotfiles Updater
+Comment=Update this computer
+Exec=dotfiles-updater
+Icon=view-refresh-symbolic
+NoDisplay=true
+StartupNotify=true

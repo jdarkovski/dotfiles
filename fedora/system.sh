@@ -11,13 +11,22 @@ system_install() {
   system_snapshots
 }
 
-system_update() {
-  if [[ $(findmnt -no FSTYPE / 2>/dev/null) == btrfs ]] && as_root snapper -c root get-config >/dev/null 2>&1; then
-    say "taking a snapshot of / before the update"
-    as_root snapper -c root create --description "before dot update" --cleanup-algorithm number ||
-      warn "couldn't take a snapshot before the update"
+# system_before_update: a snapshot of /, where snapper is set up, so an update can be undone
+system_before_update() {
+  if [[ $(findmnt -no FSTYPE / 2>/dev/null) != btrfs ]] || ! as_root snapper -c root get-config >/dev/null 2>&1; then
+    progress skip
+    return 0
   fi
+  say "taking a snapshot of / before the update"
+  as_root snapper -c root create --description "before dot update" --cleanup-algorithm number ||
+    warn "couldn't take a snapshot before the update"
+}
+
+system_update() {
   say "updating the system"
+  # dnf leaves out a repo it can't reach and calls that a success
+  dnf_query --refresh --setopt='*.skip_if_unavailable=0' makecache >/dev/null ||
+    warn "some of the places Fedora's packages come from can't be reached, so their updates wait"
   as_root dnf upgrade -y --refresh
 }
 

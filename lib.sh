@@ -20,9 +20,23 @@ unset homebrew
 # the unity cli the steps run sends nothing home, even before you log in again for ~/.zshenv's settings
 export UNITY_NO_CLI_INVOKED_TELEMETRY=1 UNITY_NO_CRASH_REPORT=1 UNITY_NO_AGENT_HINTS=1 UNITY_NO_UPDATE_CHECK=1
 
+# progress <word> [text]: a line for the update window and the icon in gnome's top bar, when an update runs
+# (update_mark names the file); progress.js, in the icon's folder, reads them
+PROGRESS=""
+progress() {
+  local text=${2:-}
+  [[ -n $PROGRESS ]] || return 0
+  # a line each, and no reason to stop: the folder it's in goes when you log out, as from a server
+  { printf '%s\t%s\n' "$1" "${text//$'\n'/ }" >>"$PROGRESS"; } 2>/dev/null || true
+}
+
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
-warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
+warn() {
+  printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2
+  progress warn "$*"
+}
 die() {
+  progress error "$*"
   printf '\033[1;31merror:\033[0m %s\n' "$*" >&2
   exit 1
 }
@@ -30,7 +44,13 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 # as_root <cmd...>: runs a command as root, through sudo unless we already are root
 as_root() {
-  if ((EUID == 0)); then "$@"; else sudo "$@"; fi
+  if ((EUID == 0)); then "$@"; else ask_sudo "$@"; fi
+}
+
+# ask_sudo <args...>: sudo, with its password from the update window's program, DOT_ASKPASS, when that runs
+# this, and from the terminal otherwise
+ask_sudo() {
+  if [[ -n ${DOT_ASKPASS:-} ]]; then SUDO_ASKPASS=$DOT_ASKPASS sudo -A "$@"; else sudo "$@"; fi
 }
 
 # need_bash "$@": these scripts need bash 4 or newer; macos has 3.2, so there a script hands itself to
@@ -62,7 +82,7 @@ brew_bootstrap() {
 # no password nothing is asked: the newer sudo won't check one without a terminal to type it at
 keep_sudo() {
   ((EUID == 0)) && return 0
-  sudo -n true 2>/dev/null || sudo -v || die "the system steps need sudo"
+  sudo -n true 2>/dev/null || ask_sudo -v || die "the system steps need sudo"
   # its output goes nowhere, so a piped run ends when the script does
   (while kill -0 "$$" 2>/dev/null; do
     sudo -n true 2>/dev/null
@@ -94,7 +114,10 @@ quiet() {
 }
 
 # todo <msg>: a step only you can do, listed at the end of the run
-todo() { TODOS+=("$*"); }
+todo() {
+  TODOS+=("$*")
+  progress todo "$*"
+}
 todo_print() {
   ((${#TODOS[@]})) || return 0
   printf '\n\033[1mLeft for you:\033[0m\n'
@@ -299,13 +322,27 @@ pull_dotfiles() {
 # update is running; starting again as the new script keeps the pid and the file, and an update beside one
 # that's still running leaves that one's be
 update_mark() {
-  local pid=""
+  local pid="" file
   [[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR ]] || return 0
   UPDATE_MARK=$XDG_RUNTIME_DIR/dotfiles-update.pid
   if [[ -f $UPDATE_MARK ]]; then pid=$(<"$UPDATE_MARK"); fi
   if [[ -n $pid && $pid != "$$" ]] && kill -0 "$pid" 2>/dev/null; then return 0; fi
   echo "$$" >"$UPDATE_MARK"
   trap 'rm -f "$UPDATE_MARK"' EXIT
+  file=$XDG_RUNTIME_DIR/dotfiles-update.progress
+  [[ $pid == "$$" ]] || : >"$file"
+  PROGRESS=$file
+  progress start "${DOT_ASKPASS:+window}"
+}
+
+# run_steps <function|name>...: runs the functions in order, each by its name in the progress
+run_steps() {
+  local step
+  for step; do progress plan "${step#*|}"; done
+  for step; do
+    progress step "${step#*|}"
+    "${step%%|*}"
+  done
 }
 
 # unlink_home: removes the links and puts the .bak files back

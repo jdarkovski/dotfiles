@@ -9,10 +9,16 @@ All notable changes to this project are documented here. The format is based on
 ### Added
 
 - An icon in GNOME's top bar, on Fedora, with how many updates wait. Its menu has the dotfiles'
-  version, whether they have an update, the Fedora packages and Flatpaks that do, Update now, which
-  runs `dot update` in Ghostty, Check again, and What's new, this changelog. It checks after login,
-  every four hours and after each update, without a password, and keeps the last result while
-  offline. `dot install` turns it on, from the next login.
+  version, whether they have an update, the Fedora packages and Flatpaks that do, Update now, Check
+  again, and What's new, this changelog. It checks after login, every four hours and after each
+  update, without a password, and keeps the last result while offline. `dot install` turns it on,
+  from the next login.
+- Update now opens a window that runs `dot update` with no terminal in sight: it asks for your
+  password once and doesn't save it, names each step and how far along it is, and says what went
+  wrong or what's left for you. Closed, it carries on, and a notification says how it ended. The
+  computer doesn't sleep meanwhile. `dot update` in a terminal is as it was.
+- `dot update` says when some of Neovim's plugins or language tools didn't update, and when one of the
+  places Fedora's packages come from can't be reached, which both passed for success before.
 - `dot update` says when the Godot MCP toolkit has a release newer than the one these dotfiles pin.
 - Location services and automatic problem reports are off, and Coverflow Alt-Tab has a white
   background.

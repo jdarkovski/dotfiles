@@ -21,21 +21,27 @@ os_install() {
   llm_install
 }
 
+# what an update runs, with the name the update window gives each
+UPDATE_STEPS=(
+  "system_before_update|Safety snapshot"
+  "system_update|Fedora packages"
+  "apps_update|Apps"
+  "link_home|Your settings"
+  "shell_update|Command line"
+  "toolchains_update|Programming tools"
+  "neovim_update|Neovim"
+  "vscodium_update|VSCodium"
+  "unity_update|Unity"
+  "claude_update|Claude Code"
+  "godot_update|Godot"
+  "gnome_update|Desktop extensions"
+  "gaming_update|Gaming"
+  "llm_update|Local AI"
+)
+
 os_update() {
   keep_sudo
-  system_update
-  apps_update
-  link_home
-  shell_update
-  toolchains_update
-  neovim_update
-  vscodium_update
-  unity_update
-  claude_update
-  godot_update
-  gnome_update
-  gaming_update
-  llm_update
+  run_steps "${UPDATE_STEPS[@]}"
 }
 
 os_uninstall() {

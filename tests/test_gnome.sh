@@ -111,10 +111,6 @@ updates check
 eq "no version" "" "$(get .version)"
 eq "no upstream" "false null 0" "$(get '"\(.dotfiles.ok) \(.dotfiles.checked) \(.dotfiles.items | length)"')"
 
-# run: dot update, then it waits, whether the update worked or not
-eq "run" "" "$(updates run </dev/null 2>&1 | grep -i stopped || true)"
-called "dot update"
-ok "run says when it stopped" grep -qi "stopped" <<<"$(DOT_FAILS=1 updates run </dev/null 2>&1)"
 no "an unknown word" updates nonsense 2>/dev/null
 
 # the mark dot update leaves while it runs: its pid, gone when it ends, however it ends
@@ -149,6 +145,76 @@ echo 4194304 >"$mark"
 eq "a dead one's" "$(cat "$T/pid")" "$(cat "$T/seen")"
 no "gone after that too" test -e "$mark"
 ok "update.sh leaves it" grep -qx update_mark "$REPO/update.sh"
+
+# what it says as it goes, for the window and the icon: each step by name, and what went wrong
+progress=$XDG_RUNTIME_DIR/dotfiles-update.progress
+cat >"$T/steps.sh" <<EOF2
+#!/usr/bin/env bash
+set -euo pipefail
+source "$REPO/lib.sh"
+one() { :; }
+two() { warn "two had trouble"; todo "restart two"; (progress skip); }
+bad() { die "no good"; }
+update_mark
+progress step Dotfiles
+if [[ \${1:-} == again ]]; then exec "\$0" "\${@:2}"; fi
+UPDATE_STEPS=("one|The first" "\${1:-two}|The second")
+run_steps "\${UPDATE_STEPS[@]}"
+progress finished
+EOF2
+chmod +x "$T/steps.sh"
+said() { tr '\t\n' ' |' <"$progress"; }
+"$T/steps.sh" 2>/dev/null
+eq "progress" "start |step Dotfiles|plan The first|plan The second|step The first|step The second|warn two had trouble|todo restart two|skip |finished |" "$(said)"
+DOT_ASKPASS=/x "$T/steps.sh" bad 2>/dev/null && fail "bad stops it"
+eq "an error, in the window" "start window|step Dotfiles|plan The first|plan The second|step The first|step The second|error no good|" "$(said)"
+"$T/steps.sh" again 2>/dev/null
+eq "started again" "start |step Dotfiles|start |step Dotfiles|" "$(said | cut -d'|' -f1-4)|"
+echo "$BASHPID" >"$mark"
+echo theirs >"$progress"
+"$T/steps.sh" 2>/dev/null
+eq "beside another update, not a word" "theirs|" "$(said)"
+rm -f "$mark"
+
+# an error of several lines is one line there, and a folder that's gone stops nothing
+(
+  lib
+  PROGRESS=$T/p
+  progress error $'these folders:\n  a\nmove them'
+  eq "one line" "error these folders:   a move them|" "$(tr '\t\n' ' |' <"$T/p")"
+  PROGRESS=$T/gone/p
+  ok "no folder, no harm" progress step x
+)
+
+# the hidden terminal: a terminal for what runs in it, its output and exit status, and it carries on when
+# nothing reads it any more, or when something is left behind in it
+hidden=$REPO/fedora/home/gnome/.local/share/gnome-shell/extensions/dotfiles-updates@dotfiles/hidden-terminal.py
+status=0
+out=$("$hidden" bash -c '[[ -t 0 && -t 1 ]] && echo tty; exit 7' </dev/null) || status=$?
+eq "a terminal, and the status" "tty 7" "${out%$'\r'} $status"
+"$hidden" bash -c 'for i in {1..20000}; do echo "line $i of many"; done; echo whole >"$T/whole"' </dev/null | head -n 1 >/dev/null || true
+eq "unread, it still ends" whole "$(timeout 20 bash -c 'until [[ -s $T/whole ]]; do sleep 0.2; done; cat "$T/whole"')"
+SECONDS=0
+"$hidden" bash -c 'setsid sleep 15 & echo left' </dev/null >/dev/null
+ok "something left behind isn't waited for" test "$SECONDS" -lt 8
+
+# the password: from the window's program when there is one, else from the terminal as ever
+(
+  lib
+  : >"$T/calls"
+  stub sudo '[[ $1 != -n ]] || exit 1; echo "askpass ${SUDO_ASKPASS:-none}" >>"$T/calls"'
+  as_root true
+  called "sudo true"
+  keep_sudo
+  called "sudo -v"
+  not_called "askpass /"
+  DOT_ASKPASS=/w/ask
+  as_root true
+  called "sudo -A true"
+  called "askpass /w/ask"
+  keep_sudo
+  called "sudo -A -v"
+)
 unset XDG_RUNTIME_DIR
 (
   lib

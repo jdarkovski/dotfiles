@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# dotfiles-updater: the window that runs dot update and shows how far it is; the icon in gnome's top bar
+# opens it
+exec gjs -m "$HOME/.local/share/gnome-shell/extensions/dotfiles-updates@dotfiles/updater.js" "$@"

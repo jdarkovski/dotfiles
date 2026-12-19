@@ -4,7 +4,6 @@
 #   check [--refresh]  looks for new commits, packages and flatpaks; --refresh has dnf download its
 #                      repos' lists again, where it otherwise takes ones a few hours old
 #   local              the version, and whether an update was fetched already, with no network
-#   run                dot update, in a terminal that then waits for enter
 set -euo pipefail
 
 root=$(git -C "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" rev-parse --show-toplevel)
@@ -96,14 +95,8 @@ case ${1:-} in
     fi
     save
     ;;
-  run)
-    # ctrl+c stops the update and leaves the window, with what it said
-    trap : INT
-    "$root/bin/dot" update || printf '\n\033[1;31mdot update stopped before the end\033[0m\n'
-    read -r -p $'\nPress Enter to close this window ' || true
-    ;;
   *)
-    echo "usage: dotfiles-updates check [--refresh] | local | run" >&2
+    echo "usage: dotfiles-updates check [--refresh] | local" >&2
     exit 2
     ;;
 esac
