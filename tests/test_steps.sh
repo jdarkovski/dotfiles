@@ -60,9 +60,9 @@ ok "macos says what uninstall leaves" grep -q "Homebrew" <<<"$(load macos && os_
 
 ok "readme has the mac's steps" grep -q 'brew install gh' "$REPO/README.md"
 no "readme no longer says not yet for macos" grep -q '| macOS | Not yet |' "$REPO/README.md"
-ok "readme lists the mac's lists" grep -q 'macos/defaults.txt' "$REPO/README.md"
-ok "readme has the mac's bar" grep -q '^| Bar, on macOS |' "$REPO/README.md"
-ok "readme lists the taps" grep -q 'macos/taps.txt' "$REPO/README.md"
+ok "the reference lists the mac's lists" grep -q 'macos/defaults.txt' "$REPO/docs/reference.md"
+ok "the reference has the mac's bar" grep -q '^| Bar, on macOS |' "$REPO/docs/reference.md"
+ok "the reference lists the taps" grep -q 'macos/taps.txt' "$REPO/docs/reference.md"
 ok "changelog says sketchybar" grep -q 'sketchybar' <(sed -n '/^## \[Unreleased\]/,/^## \[1\./p' "$REPO/CHANGELOG.md")
 ok "changelog says macos" grep -q 'macOS' <(sed -n '/^## \[Unreleased\]/,/^## \[1\./p' "$REPO/CHANGELOG.md")
 
@@ -73,8 +73,9 @@ eq "ubuntu uninstall" "not_root unlink_home neovim_uninstall " "$(order ubuntu o
 ok "readme has ubuntu's steps" grep -q 'sudo apt-get install -y git' "$REPO/README.md"
 ok "readme clones over https on ubuntu, with no sign-in" grep -qF 'git clone https://github.com/<your-account>/dotfiles ~/dotfiles' "$REPO/README.md"
 no "readme no longer says not yet for ubuntu" grep -q 'Ubuntu Server.*Not yet' "$REPO/README.md"
-ok "readme lists ubuntu's lists" grep -q 'ubuntu/tools.txt' "$REPO/README.md"
-ok "readme names the container test" grep -q 'tests/container.sh' "$REPO/README.md"
+ok "the reference lists ubuntu's lists" grep -q 'ubuntu/tools.txt' "$REPO/docs/reference.md"
+ok "the readme's pictures are there" bash -c 'cd "$1" && grep -oE "docs/images/[a-z]+\.webp" README.md | xargs ls >/dev/null' _ "$REPO"
+ok "the reference names the container test" grep -q 'tests/container.sh' "$REPO/docs/reference.md"
 ok "changelog says ubuntu server" grep -q 'Ubuntu Server' <(sed -n '/^## \[Unreleased\]/,/^## \[1\./p' "$REPO/CHANGELOG.md")
 notes=$(load ubuntu && os_uninstall_notes)
 ok "ubuntu says apt's packages stay" grep -q "apt" <<<"$notes"
