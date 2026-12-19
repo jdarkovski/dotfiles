@@ -3,4 +3,4 @@
 # of the tap stays shut. the formula itself goes in formulae.txt
 
 # the status bar, from its author
-FelixKratz/formulae sketchybar
+FelixKratz/formulae sketchybar @look

@@ -150,6 +150,7 @@ class Indicator extends PanelMenu.Button {
         this._again = new StayOpenItem('Check again', () => this._check(['--refresh']));
         this._checked = detail(this._again);
         this.menu.addMenuItem(this._again);
+        this.menu.addAction('Modules…', () => this._openModules());
         this._news = this.menu.addAction("What's new", () => this._openChangelog());
 
         this.menu.connect('open-state-changed', (_menu, open) => {
@@ -299,6 +300,14 @@ class Indicator extends PanelMenu.Button {
             app.activate();
         else
             Main.notifyError("Couldn't open the update window", 'Run dot update in a terminal instead.');
+    }
+
+    _openModules() {
+        const app = Shell.AppSystem.get_default().lookup_app(UPDATER);
+        if (app)
+            app.launch_action('modules', global.get_current_time(), -1);
+        else
+            Main.notifyError("Couldn't open the modules", 'Run dot modules in a terminal instead.');
     }
 
     _openChangelog() {

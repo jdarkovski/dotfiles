@@ -34,6 +34,7 @@ rocm_install() {
       todo "ROCm didn't install; dot install tries again"
       return 0
     fi
+    installed_note rpm "${missing[@]}"
   fi
   # grep reads all of rocminfo's report: grep -q would stop at the gpu, rocminfo would die writing the
   # rest, and with pipefail the gpu it found would count as missing
@@ -58,6 +59,7 @@ lmstudio_install() {
     mkdir -p "${LMSTUDIO%/*}"
     if fetch "$url" "$LMSTUDIO"; then
       chmod +x "$LMSTUDIO"
+      [[ -n $have ]] || installed_note tool lm-studio
       rm -rf "${tmp:?}/squashfs-root"
       lmstudio_unpack "$tmp" >/dev/null
     else

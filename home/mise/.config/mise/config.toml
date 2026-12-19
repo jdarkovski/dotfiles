@@ -1,11 +1,4 @@
-# mise: the languages, each at its newest release; dot update upgrades them
-# kotlin runs on mise's java, and zls follows zig's releases
+# mise: sesh, at its newest release; the languages are in conf.d/languages.toml, linked while the programming
+# module is on. dot update upgrades both
 [tools]
-node = "lts"
-bun = "latest"
-go = "latest"
-java = "temurin"
-kotlin = "latest"
-zig = "latest"
-zls = "latest"
 "aqua:joshmedeski/sesh" = "latest"

@@ -5,8 +5,22 @@
 desktop_install() {
   desktop_folders
   defaults_apply
-  dock_apply
+  for_module look dock_apply
   power_apply
+}
+
+# defaults_reset: the desktop look's settings that are still as these dotfiles set them, back to macos's own
+defaults_reset() {
+  local domain key type value have
+  say "giving macos its own look back"
+  while read -r domain key type value; do
+    [[ $type != delete ]] || continue
+    have=$(defaults read "$domain" "$key" 2>/dev/null </dev/null) || continue
+    defaults_same "$type" "$have" "$value" || continue
+    defaults delete "$domain" "$key" </dev/null || warn "couldn't reset $domain $key"
+  done < <(list_of look "$DOTFILES/macos/defaults.txt")
+  killall Finder Dock >/dev/null 2>&1 || true
+  todo "log out and back in, for macOS's own look"
 }
 
 # desktop_folders: the folder screenshots go in, and ~/Library shown in finder

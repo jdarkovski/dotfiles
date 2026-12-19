@@ -1,5 +1,6 @@
 // updater.js: the update window. it runs dot update in a hidden terminal, shows the progress dot update
-// writes, and hands sudo the password. closed, it carries on out of sight until the update ends
+// writes, and hands sudo the password. closed, it carries on out of sight until the update ends. with
+// --modules it's a list of switches first, and what it runs is dot modules
 
 import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
@@ -13,6 +14,11 @@ import * as Progress from './progress.js';
 
 Gio._promisify(Gio.DataInputStream.prototype, 'read_line_async', 'read_line_finish');
 Gio._promisify(Gio.Subprocess.prototype, 'wait_async');
+Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async');
+
+// modules.js, once the switches are opened: a file this new is linked into ~ by the update that brings it, which
+// this window has to be able to run without it
+let Modules = null;
 
 const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const DOT = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'dot']);
@@ -21,6 +27,41 @@ const MARK = GLib.build_filenamev([RUNTIME, 'dotfiles-update.pid']);
 const PROGRESS = GLib.build_filenamev([RUNTIME, 'dotfiles-update.progress']);
 const PACKAGES = 'Fedora packages';
 const LOG_LINES = 5000;
+
+// the two things it does, and how it speaks of each
+const UPDATE = {
+    args: ['update'],
+    window: 'Update',
+    password: {
+        title: 'Update This Computer', button: 'Update',
+        description: 'Enter the password you log in with. It’s used for this update and isn’t saved.',
+    },
+    step: name => `Updating ${name}`,
+    ready: 'Looking for what’s new',
+    closing: 'You can close this window. The update carries on.',
+    inhibit: 'An update is running',
+    done: ['You’re Up to Date', 'Everything was updated.'],
+    problems: ['Updated, With Some Problems', 'The rest was updated. Trying again later often fixes these.'],
+    failed: 'The Update Didn’t Finish',
+    unstarted: 'The update hasn’t started. Use the password you log in with.',
+    waiting: 'The update is waiting for it.',
+};
+const MODULES = {
+    window: 'Modules',
+    password: {
+        title: 'Change Modules', button: 'Continue',
+        description: 'Enter the password you log in with. It’s used for this change and isn’t saved.',
+    },
+    step: name => name,
+    ready: 'Checking what changes',
+    closing: 'You can close this window. The change carries on.',
+    inhibit: 'Modules are changing',
+    done: ['All Set', 'Your modules are as you picked them.'],
+    problems: ['Changed, With Some Problems', 'The rest is as you picked. Run an update later to try these again.'],
+    failed: 'The Change Didn’t Finish',
+    unstarted: 'Nothing has changed. Use the password you log in with.',
+    waiting: 'The change to your modules is waiting for it.',
+};
 
 function read(path) {
     try {
@@ -83,14 +124,19 @@ const Window = GObject.registerClass(
 class Window extends Adw.ApplicationWindow {
     _init(application) {
         super._init({
-            application, title: 'Update', default_width: 460, default_height: 640,
+            application, title: 'Update', default_width: 460, default_height: 690,
             width_request: 360, height_request: 480,
         });
         this._rows = [];
         this._names = '';
+        this._job = UPDATE;
         this._stack = new Gtk.Stack({transition_type: Gtk.StackTransitionType.CROSSFADE, vexpand: true});
         this._stack.add_named(this._buildPassword(), 'password');
         this._stack.add_named(this._buildProgress(), 'progress');
+        this._modules = new Adw.Bin();
+        this._stack.add_named(this._modules, 'modules');
+        this._confirm = new Adw.Bin();
+        this._stack.add_named(this._confirm, 'confirm');
         this._apps = new Adw.Bin();
         this._stack.add_named(this._apps, 'apps');
         this._result = new Adw.Bin();
@@ -105,6 +151,119 @@ class Window extends Adw.ApplicationWindow {
         return this._stack.visible_child_name;
     }
 
+    set job(job) {
+        this._job = job;
+        this.title = job.window;
+        this._password.title = job.password.title;
+        this._password.description = job.password.description;
+        this._submitButton.label = job.password.button;
+        this._closing.label = job.closing;
+    }
+
+    show_loading() {
+        this._modules.child = new Adw.Spinner({
+            width_request: 32, height_request: 32, halign: Gtk.Align.CENTER, valign: Gtk.Align.CENTER,
+        });
+        this._stack.visible_child_name = 'modules';
+    }
+
+    // a switch for each module. what one needs goes on with it, and off takes the ones that need it along, with a
+    // word about it above the button
+    show_modules(modules, apply) {
+        const group = new Adw.PreferencesGroup({
+            description: 'Turn on what you use. Essentials, such as the terminal and Firefox, are always there.',
+        });
+        const rows = new Map();
+        // off while it's worked out what the change takes, so a second click starts nothing
+        const button = pill('Apply', async () => {
+            button.sensitive = false;
+            await apply([...on]);
+            button.sensitive = Modules.changed(modules, on);
+        }, ['suggested-action']);
+        // always there, so the button stays where it is
+        const note = new Gtk.Label({
+            css_classes: ['dim-label', 'caption'], wrap: true, justify: Gtk.Justification.CENTER,
+            lines: 2, height_request: 32,
+            label: Modules.unfinished(modules) ? 'The last change didn’t finish. Apply carries on with it.' : '',
+        });
+        let on = Modules.initial(modules);
+        let setting = false;
+        const show = next => {
+            on = next;
+            setting = true;
+            rows.forEach((row, id) => (row.active = on.has(id)));
+            setting = false;
+            button.sensitive = Modules.changed(modules, on);
+        };
+        for (const module of modules) {
+            const row = new Adw.SwitchRow({title: module.name, subtitle: module.what, use_markup: false});
+            row.connect('notify::active', () => {
+                if (setting)
+                    return;
+                const {next, also} = Modules.toggle(modules, on, module.id);
+                show(next);
+                note.label = also;
+                if (also)
+                    note.announce(also, Gtk.AccessibleAnnouncementPriority.MEDIUM);
+            });
+            rows.set(module.id, row);
+            group.add(row);
+        }
+        show(on);
+
+        const buttons = new Gtk.Box({
+            orientation: Gtk.Orientation.VERTICAL, spacing: 6,
+            margin_top: 6, margin_bottom: 24, margin_start: 18, margin_end: 18,
+        });
+        buttons.append(note);
+        buttons.append(button);
+        const page = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL});
+        page.append(new Gtk.ScrolledWindow({
+            vexpand: true, hscrollbar_policy: Gtk.PolicyType.NEVER,
+            child: new Adw.Clamp({
+                maximum_size: 420, child: group,
+                margin_top: 6, margin_bottom: 6, margin_start: 18, margin_end: 18,
+            }),
+        }));
+        page.append(buttons);
+        this._modules.child = page;
+        this._stack.visible_child_name = 'modules';
+    }
+
+    show_modules_page() {
+        this._stack.visible_child_name = 'modules';
+    }
+
+    // what turning modules off takes away, before anything does
+    ask_removal(names, uninstalled, go) {
+        const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 12});
+        if (uninstalled.length) {
+            const group = new Adw.PreferencesGroup();
+            const list = new Adw.ExpanderRow({
+                title: uninstalled.length === 1 ? '1 thing to uninstall' : `${uninstalled.length} things to uninstall`,
+            });
+            for (const name of uninstalled)
+                list.add_row(new Adw.ActionRow({title: name, use_markup: false}));
+            group.add(list);
+            box.append(group);
+        }
+        // with no names, it's what a change that was cut short left behind
+        const button = pill(!names.length ? 'Uninstall' : uninstalled.length ? 'Turn Off and Uninstall' : 'Turn Off',
+            go, ['destructive-action']);
+        button.margin_top = 12;
+        box.append(button);
+        const back = pill('Go Back', () => this.show_modules_page());
+        box.append(back);
+        this._confirm.child = new Adw.StatusPage({
+            icon_name: 'user-trash-symbolic', css_classes: ['compact'],
+            title: GLib.markup_escape_text(names.length ? `Turn Off ${Modules.sentence(names)}?` : 'Finish Uninstalling?', -1),
+            description: 'Your files, saves and projects stay. You can turn this back on at any time.',
+            child: new Adw.Clamp({maximum_size: 340, child: box}),
+        });
+        this._stack.visible_child_name = 'confirm';
+        back.grab_focus();
+    }
+
     _buildPassword() {
         this._entry = new Adw.PasswordEntryRow({title: 'Password'});
         this._entry.connect('entry-activated', () => this._submit());
@@ -117,13 +276,15 @@ class Window extends Adw.ApplicationWindow {
         const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 18});
         box.append(group);
         box.append(this._wrong);
-        box.append(pill('Update', () => this._submit(), ['suggested-action']));
-        return new Adw.StatusPage({
+        this._submitButton = pill(UPDATE.password.button, () => this._submit(), ['suggested-action']);
+        box.append(this._submitButton);
+        this._password = new Adw.StatusPage({
             icon_name: 'view-refresh-symbolic',
-            title: 'Update This Computer',
-            description: 'Enter the password you log in with. It’s used for this update and isn’t saved.',
+            title: UPDATE.password.title,
+            description: UPDATE.password.description,
             child: new Adw.Clamp({maximum_size: 340, child: box}),
         });
+        return this._password;
     }
 
     _buildProgress() {
@@ -135,7 +296,7 @@ class Window extends Adw.ApplicationWindow {
         const heading = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 6});
         this._title = new Gtk.Label({css_classes: ['title-2'], wrap: true, justify: Gtk.Justification.CENTER});
         this._bar = new Gtk.ProgressBar({margin_top: 6});
-        this._bar.update_property([Gtk.AccessibleProperty.LABEL], ['Update progress']);
+        this._bar.update_property([Gtk.AccessibleProperty.LABEL], ['Progress']);
         this._count = new Gtk.Label({css_classes: ['dim-label', 'numeric']});
         heading.append(this._title);
         heading.append(this._bar);
@@ -165,10 +326,11 @@ class Window extends Adw.ApplicationWindow {
             }),
         });
         box.append(details);
-        box.append(new Gtk.Label({
-            label: 'You can close this window. The update carries on.',
+        this._closing = new Gtk.Label({
+            label: UPDATE.closing,
             css_classes: ['dim-label', 'caption'], wrap: true, justify: Gtk.Justification.CENTER,
-        }));
+        });
+        box.append(this._closing);
         return box;
     }
 
@@ -214,7 +376,7 @@ class Window extends Adw.ApplicationWindow {
             this._bar.fraction = 1;
             this._count.label = '';
         } else if (progress.total) {
-            this._title.label = `Updating ${progress.current}`;
+            this._title.label = this._job.step(progress.current);
             this._bar.fraction = (progress.number - 1) / progress.total;
             this._count.label = `Step ${progress.number} of ${progress.total}`;
         } else if (progress.closing) {
@@ -224,7 +386,7 @@ class Window extends Adw.ApplicationWindow {
         } else {
             this._title.label = 'Getting Ready';
             this._bar.pulse();
-            this._count.label = 'Looking for what’s new';
+            this._count.label = this._job.ready;
         }
         if (this._shown !== progress.number) {
             this._shown = progress.number;
@@ -290,7 +452,7 @@ class Window extends Adw.ApplicationWindow {
             title: GLib.markup_escape_text(again ? 'Still Open' : one ? `Close ${apps[0]}?` : 'Close These Apps?', -1),
             description: again
                 ? `Look for a window asking you to save, and answer it. Then try again, or leave ${one ? 'it' : 'them'} open.`
-                : `Parts of the update are skipped while ${one ? 'it’s' : 'they’re'} open. You can save your work first.`,
+                : `Some steps are skipped while ${one ? 'it’s' : 'they’re'} open. You can save your work first.`,
             child: new Adw.Clamp({maximum_size: 340, child: box}),
         });
         this._stack.visible_child_name = 'apps';
@@ -342,7 +504,8 @@ class Window extends Adw.ApplicationWindow {
 const Updater = GObject.registerClass(
 class Updater extends Adw.Application {
     _init() {
-        super._init({application_id: 'dotfiles.Updater'});
+        super._init({application_id: 'dotfiles.Updater', flags: Gio.ApplicationFlags.HANDLES_COMMAND_LINE});
+        this._job = null;
         this._running = false;
         this._asked = 0;
         this._connection = null;
@@ -358,14 +521,75 @@ class Updater extends Adw.Application {
         this._listen();
     }
 
+    vfunc_command_line(line) {
+        const modules = line.get_arguments().includes('--modules');
+        this.activate();
+        // whatever is at work is what it shows; otherwise each menu item gets what it asked for
+        if (!this._running) {
+            if (modules)
+                this._openModules();
+            else if (this._job !== UPDATE)
+                this._start(UPDATE);
+        }
+        return 0;
+    }
+
     vfunc_activate() {
         if (!this._window) {
             this._window = new Window(this);
             this._window.connect('close-request', () => this._closed());
-            this._start();
+            this._window.connect('destroy', () => (this._window = null));
         }
         this.withdraw_notification('update');
         this._window.present();
+    }
+
+    async _openModules() {
+        this._job = MODULES;
+        this._window.job = MODULES;
+        this._window.show_loading();
+        try {
+            try {
+                Modules ??= await import('./modules.js');
+            } catch {
+                throw new Error('This part of the dotfiles isn’t set up yet. An update does that.');
+            }
+            const modules = JSON.parse(await this._ask(['modules', 'json']));
+            this._window?.show_modules(modules, on => this._pickModules(modules, on));
+        } catch (e) {
+            this._window?.show_result({
+                icon: 'dialog-error-symbolic', title: 'Couldn’t Open the Modules',
+                description: 'Update this computer, then try again.', problems: [e.message],
+            });
+        }
+    }
+
+    // asks before anything is uninstalled; what's only turned on needs no second yes
+    async _pickModules(modules, on) {
+        const go = () => this._start({...MODULES, args: ['modules', 'set', ...on]});
+        try {
+            const plan = JSON.parse(await this._ask(['modules', 'plan', ...on]));
+            const names = plan.removed.map(id => modules.find(module => module.id === id).name);
+            if (names.length || plan.uninstalled.length)
+                this._window?.ask_removal(names, plan.uninstalled, go);
+            else
+                go();
+        } catch (e) {
+            this._window?.show_result({
+                icon: 'dialog-error-symbolic', title: 'Couldn’t Work Out the Change',
+                description: 'Nothing has changed.', problems: [e.message], again: () => this._openModules(),
+            });
+        }
+    }
+
+    // what a dot command that changes nothing prints
+    async _ask(args) {
+        const process = Gio.Subprocess.new([DOT, ...args],
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
+        const [out, error] = await process.communicate_utf8_async(null, null);
+        if (!process.get_successful())
+            throw new Error(Progress.clean(error.trim().split('\n').pop() ?? '') || 'It ended without saying why.');
+        return out;
     }
 
     vfunc_shutdown() {
@@ -431,7 +655,7 @@ class Updater extends Adw.Application {
     }
 
     _notifyPassword() {
-        this._notify('Your password is needed', 'The update is waiting for it.');
+        this._notify('Your password is needed', this._job.waiting);
     }
 
     // hands sudo its answer; none at all means the update was called off
@@ -451,7 +675,11 @@ class Updater extends Adw.Application {
         }
     }
 
-    async _start() {
+    async _start(job) {
+        if (this._running)
+            return;
+        this._job = job;
+        this._window.job = job;
         if (updateRuns()) {
             this._window.show_result({
                 icon: 'view-refresh-symbolic',
@@ -472,7 +700,7 @@ class Updater extends Adw.Application {
         this._window.reset();
         this.hold();
         const inhibitor = this.inhibit(this._window,
-            Gtk.ApplicationInhibitFlags.LOGOUT | Gtk.ApplicationInhibitFlags.SUSPEND, 'An update is running');
+            Gtk.ApplicationInhibitFlags.LOGOUT | Gtk.ApplicationInhibitFlags.SUSPEND, job.inhibit);
         const timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
             this._window.show_progress(this._read(), this._detail);
             return GLib.SOURCE_CONTINUE;
@@ -491,7 +719,7 @@ class Updater extends Adw.Application {
             launcher.setenv('GIT_TERMINAL_PROMPT', '0', true);
             launcher.setenv('GIT_SSH_COMMAND', 'ssh -o BatchMode=yes', true);
             launcher.setenv('TERM', 'dumb', true);
-            const process = launcher.spawnv([GLib.build_filenamev([HERE, 'hidden-terminal.py']), DOT, 'update']);
+            const process = launcher.spawnv([GLib.build_filenamev([HERE, 'hidden-terminal.py']), DOT, ...job.args]);
             await this._readOutput(process.get_stdout_pipe());
             await process.wait_async(null);
             worked = process.get_successful();
@@ -507,7 +735,7 @@ class Updater extends Adw.Application {
             this._reply(null);
         this._answerApps('leave');
         if (this._cancelled)
-            this._window.destroy();
+            this._window?.destroy();
         else
             this._finish(worked);
         this.release();
@@ -552,27 +780,26 @@ class Updater extends Adw.Application {
     _finish(worked) {
         const progress = this._read();
         const {warnings, todos} = progress;
-        const again = () => this._start();
+        const job = this._job;
+        const again = () => this._start(job);
         let result;
         if (worked && progress.finished && !warnings.length) {
             result = {
-                icon: 'object-select-symbolic', title: 'You’re Up to Date',
-                description: 'Everything was updated.', todos,
+                icon: 'object-select-symbolic', title: job.done[0], description: job.done[1], todos,
             };
         } else if (worked && progress.finished) {
             result = {
-                icon: 'dialog-warning-symbolic', title: 'Updated, With Some Problems',
-                description: 'The rest was updated. Trying again later often fixes these.',
-                problems: warnings, todos, again, copy: true,
+                icon: 'dialog-warning-symbolic', title: job.problems[0], description: job.problems[1],
+                problems: warnings, todos, again: job.args[0] === 'update' ? again : null, copy: true,
             };
         } else if (this._asked && !progress.total) {
             result = {
                 icon: 'dialog-password-symbolic', title: 'That Password Didn’t Work',
-                description: 'The update hasn’t started. Use the password you log in with.', again,
+                description: job.unstarted, again,
             };
         } else {
             result = {
-                icon: 'dialog-error-symbolic', title: 'The Update Didn’t Finish',
+                icon: 'dialog-error-symbolic', title: job.failed,
                 description: `It stopped at ${progress.current || 'the start'}. It’s safe to try again.`,
                 problems: [...warnings, progress.error || this._lastLine || 'It ended without saying why.'],
                 todos, again, copy: true,

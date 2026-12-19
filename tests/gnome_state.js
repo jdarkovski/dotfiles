@@ -3,6 +3,7 @@ import System from 'system';
 
 import * as State from '../fedora/home/gnome/.local/share/gnome-shell/extensions/dotfiles-updates@dotfiles/state.js';
 
+import * as Modules from '../fedora/home/gnome/.local/share/gnome-shell/extensions/dotfiles-updates@dotfiles/modules.js';
 import * as Progress from '../fedora/home/gnome/.local/share/gnome-shell/extensions/dotfiles-updates@dotfiles/progress.js';
 
 let failed = false;
@@ -97,5 +98,24 @@ eq('downloading', 'Downloading 5 of 38', Progress.packageCount('[ 5/38] mesa-0:2
 eq('installing', 'Installing 12 of 40', Progress.packageCount('[12/40] Upgrading mesa 100%', true));
 eq('the total line', '', Progress.packageCount('[38/38] Total  100% | 1 MiB', false));
 eq('another line', '', Progress.packageCount('Repositories loaded.', false));
+
+// the window of switches: what goes on and off together
+const modules = [
+    {id: 'look', name: 'Look', needs: [], on: true},
+    {id: 'code', name: 'Code', needs: [], on: false},
+    {id: 'games', name: 'Games', needs: ['code'], on: false},
+    {id: 'claude', name: 'Claude', needs: ['code'], on: false},
+];
+const first = Modules.initial(modules);
+eq('as they are', 'look false', `${[...first]} ${Modules.changed(modules, first)}`);
+let turned = Modules.toggle(modules, first, 'games');
+eq('on, with what it needs', 'look,games,code|Games needs Code, so it’s on too', `${[...turned.next]}|${turned.also}`);
+eq('a change', true, Modules.changed(modules, turned.next));
+turned = Modules.toggle(modules, turned.next, 'claude');
+eq('which is on already', '', turned.also);
+turned = Modules.toggle(modules, turned.next, 'code');
+eq('off, with the ones that need it', 'look|Games and Claude need Code, so they’re off too', `${[...turned.next]}|${turned.also}`);
+eq('back where it was', false, Modules.changed(modules, turned.next));
+eq('the first is as it was', 'look', [...first].join());
 
 System.exit(failed ? 1 : 0);

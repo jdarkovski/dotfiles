@@ -47,10 +47,12 @@ podman_machine() {
   quiet podman machine init || todo "podman's linux vm wasn't made: run podman machine init"
 }
 
-# artcraft launcher, from the dmg on its github releases
+# the apps in releases.txt, from the dmgs on their github releases
 apps_releases() {
-  dmg_release storytold/craft-launcher '^artcraft-launcher-.*-macos-universal\.dmg$' "ArtCraft Launcher" ||
-    todo "ArtCraft Launcher didn't install; dot update tries again"
+  local repo re name
+  while read -r repo re name; do
+    dmg_release "$repo" "$re" "$name" || todo "$name didn't install; dot update tries again"
+  done < <(list "$DOTFILES/macos/releases.txt")
 }
 
 # dmg_release <owner/repo> <asset regex> <app name>: the app in the latest release's dmg, in /Applications,
@@ -98,6 +100,7 @@ dmg_release() {
     if cp -R "$found" "$app.new"; then
       rm -rf "$app"
       mv "$app.new" "$app"
+      [[ -n $have ]] || installed_note app "$3"
     else
       rm -rf "$app.new"
       status=1

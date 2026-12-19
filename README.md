@@ -19,6 +19,8 @@ Works on **Fedora Workstation 45** (GNOME), **macOS 27** (Apple Silicon) and **U
 - **AI:** Claude Code with its plugins and MCP servers, and LM Studio for local models.
 - **One theme:** Kanagawa Dragon, in the terminal, the prompt and both editors.
 
+Take all of it or only some: see [Modules](#modules).
+
 | Neovim | Apps, sorted |
 | --- | --- |
 | ![Neovim with the file tree open](docs/images/neovim.webp) | ![The app grid, in folders](docs/images/apps.webp) |
@@ -69,8 +71,28 @@ git clone https://github.com/<your-account>/dotfiles ~/dotfiles
 
 </details>
 
-It ends with a list of what's left for you, such as logging out and back in. Running it again only does
-what's missing.
+On Fedora and macOS it first asks which [modules](#modules) you want. It ends with a list of what's left for
+you, such as logging out and back in. Running it again only does what's missing.
+
+## Modules
+
+The terminal, git, Neovim and Firefox are always there. The rest you pick, on Fedora and macOS:
+
+| Module | Has |
+| --- | --- |
+| Desktop look | The dock, blur, dark style, window buttons and app folders; on macOS the bar, the Dock and dark mode |
+| Programming | Languages, VSCodium, Chromium and Neovim's language tools |
+| Game dev | Godot, Unity, Blender and Blockbench. Turns on Programming |
+| Gaming | Steam, Heroic and Prism Launcher, and on Fedora Proton-GE and Lutris |
+| Creative | Blender, OBS Studio, HandBrake and ArtCraft |
+| Claude Code | Claude Code with its plugins, skills and servers. Turns on Programming |
+| Local AI | LM Studio, and ROCm on an AMD GPU |
+| Social | Vesktop, Spotify and Obsidian |
+
+Change your mind with `dot modules`, or on Fedora with Modules… in the top bar's menu. Turning one off
+lists what it would uninstall and asks first. Your files, saves and projects stay.
+
+![The modules window, and the top bar's menu](docs/images/modules.webp)
 
 ## Everyday use
 
@@ -78,6 +100,7 @@ what's missing.
 | --- | --- |
 | `dot install` | Sets everything up, and applies what you change here |
 | `dot update` | Updates the dotfiles, packages, apps and tools |
+| `dot modules` | Turns modules on and off |
 | `dot uninstall` | Removes the links and puts your old files back |
 
 On Fedora, an icon in the top bar shows what's waiting and updates it all, with no terminal.
@@ -93,6 +116,7 @@ Edit a list, then run `dot install`:
 
 | To change | Edit |
 | --- | --- |
+| What's in a module | The `@module` tags in the lists below |
 | Packages | `fedora/packages.txt`, `macos/formulae.txt`, `macos/casks.txt` or `ubuntu/packages.txt` |
 | Desktop settings | `fedora/gsettings.txt` or `macos/defaults.txt` |
 | App folders | `fedora/app-folders.txt` |

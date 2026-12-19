@@ -1,0 +1,12 @@
+# the modules you can turn on and off, in the order they're shown: id|name|the ones it needs|what it has on
+# fedora|what it has on macos. what belongs to one is tagged with its id in the other lists, as in
+# `blender @game-dev @creative`: there while any of its modules is on. @!id is for when that one is off. what
+# has no tag is an essential, and always there
+look|Desktop look||Dock, blur, dark style, window buttons and app folders|The bar, the Dock and dark mode
+programming|Programming||Languages, VSCodium, Chromium and more|Languages, VSCodium, Xcode and Chromium
+game-dev|Game dev|programming|Godot, Unity, Blender and Blockbench|Godot, Unity, Blender, Blockbench and Steam
+gaming|Gaming||Steam, Proton-GE, Lutris, Heroic and Prism Launcher|Steam, Heroic and Prism Launcher
+creative|Creative||Blender, OBS Studio, HandBrake and ArtCraft|Blender, OBS Studio, HandBrake and ArtCraft
+claude|Claude Code|programming|The Claude CLI with plugins, skills and servers|The Claude CLI with plugins, skills and servers
+local-ai|Local AI||LM Studio, at least a 1 GB download|LM Studio
+social|Social||Vesktop, Spotify and Obsidian|Vesktop, Spotify and Obsidian

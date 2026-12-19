@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- Modules, on Fedora and macOS: Desktop look, Programming, Game dev, Gaming, Creative, Claude Code, Local
+  AI and Social. `dot install` asks which you want the first time, and the essentials (the terminal, git,
+  Neovim, Firefox) are always there. Game dev and Claude Code turn on Programming, which they need.
+  `dot modules` changes the choice later, as does Modules… in the top bar's menu on Fedora. Turning one
+  off shows what it would uninstall and asks; it leaves your files, and anything these dotfiles didn't
+  install. A computer that's already set up has them all on, so nothing changes there.
 - An icon in GNOME's top bar, on Fedora, with how many updates wait. Its menu has the dotfiles'
   version, whether they have an update, the Fedora packages and Flatpaks that do, Update now, Check
   again, and What's new, this changelog. It checks after login, every four hours and after each
@@ -263,6 +269,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- Blockbench has its own icon on Fedora, in place of a blank one.
 - The text in an open app folder is white again; a new Blur my Shell had turned it black.
 - Neovim is in the Development folder again, under the name its launcher has now.
 - Chromium's window buttons on Fedora are the size and distance apart they are in other windows.

@@ -3,4 +3,4 @@ scottames/ghostty
 atim/starship
 dejan/lazygit
 jdxcode/mise
-wehagy/protonplus
+wehagy/protonplus @gaming

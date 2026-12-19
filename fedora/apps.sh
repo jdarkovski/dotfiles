@@ -6,8 +6,8 @@ FIREFOX_POLICIES=/etc/firefox/policies/policies.json
 
 apps_install() {
   apps_flatpaks
-  apps_spotify
-  apps_gtk_css
+  for_module social apps_spotify
+  for_module look apps_gtk_css
   apps_releases
   font_install || todo "the nerd font didn't install; dot update tries again"
   firefox_prefs
@@ -19,7 +19,7 @@ apps_update() {
   say "updating flatpaks"
   flatpak update --user -y --noninteractive || warn "flatpak couldn't update the flatpaks"
   # an update can move the folder the css's links point into, as the one that brought macos in did
-  apps_gtk_css
+  for_module look apps_gtk_css
   apps_releases
   font_install || true
 }
@@ -56,22 +56,49 @@ apps_flatpaks() {
     say "adding flathub"
     flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
   fi
-  for app in $(list "$DOTFILES/fedora/flatpaks.txt"); do
+  while read -r app; do
     flatpak info "$app" >/dev/null 2>&1 || missing+=("$app")
-  done
+  done < <(list "$DOTFILES/fedora/flatpaks.txt")
   ((${#missing[@]})) || return 0
   say "installing ${missing[*]} from flathub"
   flatpak install --user -y --noninteractive flathub "${missing[@]}"
+  installed_note flatpak "${missing[@]}"
 }
 
-# vesktop, artcraft launcher and blockbench, from the rpms on their github releases
+# the apps in releases.txt, from the rpms on their github releases
 apps_releases() {
-  rpm_release Vencord/Vesktop '^vesktop-.*\.x86_64\.rpm$' vesktop ||
-    todo "Vesktop didn't install; dot update tries again"
-  rpm_release storytold/craft-launcher '^artcraft-launcher-.*-linux-x86_64\.rpm$' artcraft-launcher ||
-    todo "ArtCraft Launcher didn't install; dot update tries again"
-  rpm_release JannisX11/blockbench '^Blockbench_[0-9.]+\.rpm$' Blockbench ||
-    todo "Blockbench didn't install; dot update tries again"
+  local repo re pkg name
+  while read -r repo re pkg name; do
+    rpm_release "$repo" "$re" "$pkg" || todo "$name didn't install; dot update tries again"
+  done < <(list "$DOTFILES/fedora/releases.txt")
+  apps_blockbench_icon
+}
+
+# apps_blockbench_icon: blockbench's package has its icon at 1024 pixels alone, a size gnome doesn't look in,
+# so it's linked as the largest one it does
+apps_blockbench_icon() {
+  local icons=${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor link
+  local from=${BLOCKBENCH_ICON:-/usr/share/icons/hicolor/1024x1024/apps/blockbench.png}
+  link=$icons/512x512/apps/blockbench.png
+  if [[ ! -f $from ]]; then
+    if [[ -L $link && ! -e $link ]]; then rm -f "$link"; fi
+    return 0
+  fi
+  [[ -e $link ]] && return 0
+  say "giving blockbench its icon"
+  mkdir -p "${link%/*}"
+  ln -sfn "$from" "$link"
+  # gnome looks again when the folder itself changes
+  touch "$icons"
+  if [[ -f $icons/icon-theme.cache ]] && have gtk-update-icon-cache; then gtk-update-icon-cache -qtf "$icons" >/dev/null 2>&1 || true; fi
+}
+
+# apps_modules: the apps of the modules that are on now
+apps_modules() {
+  apps_flatpaks
+  for_module social apps_spotify
+  for_module look apps_gtk_css
+  apps_releases
 }
 
 # rpm_release <owner/repo> <asset regex> <package>: installs the latest release's rpm unless it's installed
@@ -102,6 +129,7 @@ rpm_release() {
     rm -rf "$tmp"
     return 1
   fi
+  [[ -n $have ]] || installed_note rpm "$pkg"
   rm -rf "$tmp"
 }
 

@@ -49,7 +49,11 @@ brew_install() {
   mapfile -t missing < <(brew_missing "$kind" "$@")
   for name in "${missing[@]}"; do
     say "installing $name"
-    brew install "${flag[@]}" "$name" </dev/null || todo "$name didn't install; run dot install again"
+    if brew install "${flag[@]}" "$name" </dev/null; then
+      installed_note "$kind" "$name"
+    else
+      todo "$name didn't install; run dot install again"
+    fi
   done
 }
 

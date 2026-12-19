@@ -2,6 +2,7 @@
 # shellcheck shell=bash
 
 os_install() {
+  modules_first ask
   ask_questions
   keep_sudo
   open_apps_ask
@@ -13,17 +14,18 @@ os_install() {
   git_install
   toolchains_install
   neovim_install
-  vscodium_install
-  godot_install
-  unity_install
-  claude_install
+  for_module programming vscodium_install
+  for_module game-dev godot_install
+  for_module game-dev unity_install
+  for_module claude claude_install
   gnome_install
-  gaming_install
-  llm_install
+  for_module gaming gaming_install
+  for_module local-ai llm_install
   open_apps_restart
+  modules_settled
 }
 
-# what an update runs, with the name the update window gives each
+# what an update runs, with the name the update window gives each, and the module it belongs to, if any
 UPDATE_STEPS=(
   "system_before_update|Safety snapshot"
   "system_update|Fedora packages"
@@ -32,16 +34,17 @@ UPDATE_STEPS=(
   "shell_update|Command line"
   "toolchains_update|Programming tools"
   "neovim_update|Neovim"
-  "vscodium_update|VSCodium"
-  "unity_update|Unity"
-  "claude_update|Claude Code"
-  "godot_update|Godot"
+  "vscodium_update|VSCodium|programming"
+  "unity_update|Unity|game-dev"
+  "claude_update|Claude Code|claude"
+  "godot_update|Godot|game-dev"
   "gnome_update|Desktop extensions"
-  "gaming_update|Gaming"
-  "llm_update|Local AI"
+  "gaming_update|Gaming|gaming"
+  "llm_update|Local AI|local-ai"
 )
 
 os_update() {
+  modules_first
   keep_sudo
   open_apps_ask
   run_steps "${UPDATE_STEPS[@]}"
@@ -61,7 +64,11 @@ os_uninstall() {
 
 # os_signins: what only you can sign in to, said last
 os_signins() {
-  todo "sign in to Claude (claude), Copilot (:Copilot auth in Neovim), Spotify and Vesktop"
+  local -a to=()
+  if module_on claude; then to+=("Claude (claude)"); fi
+  if module_on programming; then to+=("Copilot (:Copilot auth in Neovim)"); fi
+  if module_on social; then to+=("Spotify" "Vesktop"); fi
+  if ((${#to[@]})); then todo "sign in to $(and_list "${to[@]}")"; fi
 }
 
 # os_uninstall_notes: what uninstall leaves behind, said once it's done

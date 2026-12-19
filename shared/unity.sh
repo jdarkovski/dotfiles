@@ -78,7 +78,8 @@ unity_uninstall() {
     app=$(defaults read com.unity3d.UnityEditor5.x kScriptsDefaultApp 2>/dev/null) || app=""
     [[ $app == "$link" ]] || return 0
     if unity_running; then
-      warn "Unity is open, so it still opens scripts in VSCodium: close it and run dot uninstall again"
+      warn "Unity is open, so it still opens scripts in VSCodium: close it and run $(undo_again game-dev)"
+      MODULES_AGAIN+=(game-dev)
       return 0
     fi
     say "giving unity its own script editor back"
@@ -93,7 +94,8 @@ unity_uninstall() {
   app=$(unity_pref kScriptsDefaultApp)
   [[ $term == x-terminal-emulator || $app == */nvim ]] || return 0
   if unity_running; then
-    warn "Unity is open, so it still opens scripts in Neovim: close it and run dot uninstall again"
+    warn "Unity is open, so it still opens scripts in Neovim: close it and run $(undo_again game-dev)"
+    MODULES_AGAIN+=(game-dev)
     return 0
   fi
   say "giving unity its own script editor back"
@@ -126,7 +128,11 @@ unity_cli() {
   say "installing the unity cli"
   tmp=$(mktemp -d)
   if fetch https://unity.com/install.sh "$tmp/install.sh"; then
-    SHELL=/bin/sh UNITY_CLI_SKIP_SETUP=1 quiet bash "$tmp/install.sh" || warn "the unity cli's installer failed"
+    if SHELL=/bin/sh UNITY_CLI_SKIP_SETUP=1 quiet bash "$tmp/install.sh"; then
+      installed_note tool unity-cli
+    else
+      warn "the unity cli's installer failed"
+    fi
   else
     warn "couldn't download the unity cli's installer"
   fi

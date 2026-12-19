@@ -22,7 +22,7 @@ claude_update() {
   done < <(list "$DOTFILES/shared/claude-plugins.txt")
   claude_skills
   say "updating the tools claude's mcp servers use"
-  cargo install --quiet bevy_brp_mcp </dev/null || warn "couldn't update bevy_brp_mcp"
+  for_module game-dev cargo install --quiet bevy_brp_mcp </dev/null || warn "couldn't update bevy_brp_mcp"
   if [[ -z $(claude_chromium) ]]; then
     quiet npx -y @playwright/mcp@latest install-browser chromium || warn "couldn't update playwright's chromium"
   fi
@@ -38,7 +38,7 @@ claude_cli() {
   say "installing claude code"
   tmp=$(mktemp -d)
   if fetch https://claude.ai/install.sh "$tmp/install.sh"; then
-    bash "$tmp/install.sh" </dev/null || warn "claude code's installer failed"
+    if bash "$tmp/install.sh" </dev/null; then installed_note tool claude; else warn "claude code's installer failed"; fi
   else
     warn "couldn't download claude code's installer"
   fi
@@ -81,7 +81,11 @@ claude_plugins() {
   while read -r id; do
     grep -qxF "$id" <<<"$plugins" && continue
     say "installing claude's $id plugin"
-    claude plugin install "$id" --scope user >/dev/null </dev/null || warn "couldn't install $id"
+    if claude plugin install "$id" --scope user >/dev/null </dev/null; then
+      installed_note plugin "$id"
+    else
+      warn "couldn't install $id"
+    fi
   done < <(list "$DOTFILES/shared/claude-plugins.txt")
 }
 
@@ -136,14 +140,14 @@ claude_servers() {
       '{type: "http", url: "https://api.githubcopilot.com/mcp/", headersHelper: $helper}')" >/dev/null </dev/null ||
       warn "couldn't add the github mcp server"
   fi
-  claude_godot_server
+  for_module game-dev claude_godot_server
   # unity's own server, in the unity cli: the editor open on the project claude runs in, through the
   # project's pipeline package (unity-project adds it)
   if [[ -x $HOME/.local/bin/unity ]]; then
     claude_server unity -e UNITY_NO_CLI_INVOKED_TELEMETRY=1 -e UNITY_NO_CRASH_REPORT=1 -e UNITY_NO_AGENT_HINTS=1 \
       -e UNITY_NO_UPDATE_CHECK=1 -- "$HOME/.local/bin/unity" mcp
   fi
-  if [[ ! -x $cargo/bin/bevy_brp_mcp ]]; then
+  if module_on game-dev && [[ ! -x $cargo/bin/bevy_brp_mcp ]]; then
     say "building bevy_brp_mcp, bevy's mcp server"
     cargo install --quiet bevy_brp_mcp </dev/null || todo "bevy_brp_mcp didn't build, so Claude has no Bevy server yet: run dot install again"
   fi
@@ -212,13 +216,19 @@ claude_godot_server() {
   claude_server godot-mcp-toolkit -e npm_config_prefer_offline=true -- npx -y "$want"
 }
 
-# claude_server <name> [-e KEY=value]... -- <command> [arg]...: adds a stdio server, unless claude has one by that name
+# claude_server <name> [-e KEY=value]... -- <command> [arg]...: adds a stdio server, unless claude has one by
+# that name, or its module is off
 claude_server() {
   local name=$1
   shift
+  if grep -qxF "$name" <<<"$(list_off "$DOTFILES/shared/claude-servers.txt")"; then return 0; fi
   claude mcp get "$name" >/dev/null 2>&1 </dev/null && return 0
   say "adding the $name mcp server"
-  claude mcp add --scope user "$name" "$@" >/dev/null </dev/null || warn "couldn't add the $name mcp server"
+  if claude mcp add --scope user "$name" "$@" >/dev/null </dev/null; then
+    installed_note server "$name"
+  else
+    warn "couldn't add the $name mcp server"
+  fi
 }
 
 # claude_blender [update]: the mcp for blender add-on and blender lab's official one, turned on in
@@ -303,6 +313,7 @@ claude_ghidra() {
     if [[ -n $url ]] && fetch "$url" "$tmp/ghidra.zip" && unzip -q "$tmp/ghidra.zip" -d "$tmp/zip"; then
       mkdir -p "$opt"
       mv "$tmp"/zip/ghidra_* "$dir"
+      installed_note tool ghidra
     else
       warn "couldn't download ghidra"
     fi

@@ -6,7 +6,7 @@ TODOS=()
 # the step files check this, to tell a lib.sh as new as they are from an older one an update still has
 # in memory (shared/platform.sh)
 # shellcheck disable=SC2034
-DOT_LIB=2
+DOT_LIB=3
 # what the steps install is on PATH for the steps after them, in ~/.zshenv's order; on macos homebrew's
 # programs come next, with .net 10, which it keeps in a folder of its own, and homebrew sends nothing
 # home, gives no tips and asks nothing mid-run
@@ -90,9 +90,63 @@ keep_sudo() {
   done) >/dev/null 2>&1 &
 }
 
-# list <file>: the items of a list file: no comments, no blank lines, no padding
-list() {
-  sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$1"
+# modules_file: the modules that are on here, one a line (shared/modules.txt names them all)
+modules_file() { printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/modules"; }
+
+# modules_on: the modules that are on; all of them where none were picked, as on ubuntu server, which has none
+# of their apps, and on a computer from before there were modules
+modules_on() {
+  local file
+  file=$(modules_file)
+  case $(os_id) in
+    fedora | macos) if [[ -f $file ]]; then sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$file"; return 0; fi ;;
+  esac
+  sed -e '/^#/d' -e 's/|.*//' -e '/^$/d' "$DOTFILES/shared/modules.txt"
+}
+
+# module_on <module>: true while it's on
+module_on() { grep -qxF -- "$1" <<<"$(modules_on)"; }
+
+# for_module <module> <cmd...>: runs the command while the module is on
+for_module() {
+  local module=$1
+  shift
+  if module_on "$module"; then "$@"; fi
+}
+
+# list <file>: the items of a list file: no comments, no blank lines, no padding, and without the ones whose
+# modules, the @tags that end a line, are all off
+list() { list_items on "$1"; }
+
+# list_off <file>: the items list leaves out
+list_off() { list_items off "$1"; }
+
+# list_of <module> <file>: the items that belong to a module, on or off
+list_of() {
+  sed -e 's/#.*//' "$2" | sed -nE "/[[:space:]]@$1([[:space:]]|\$)/{
+    s/([[:space:]]+@!?[a-z][a-z-]*)+[[:space:]]*\$//
+    p
+  }"
+}
+
+list_items() {
+  local items
+  items=$(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$2")
+  if [[ $items != *" @"* ]]; then
+    if [[ $1 == on && -n $items ]]; then printf '%s\n' "$items"; fi
+    return 0
+  fi
+  awk -v want="$1" -v on=" $(modules_on | tr '\n' ' ')" '{
+    tagged = 0; keep = 0
+    while (match($0, /[ \t]+@!?[a-z][a-z-]*$/)) {
+      tag = substr($0, RSTART, RLENGTH); $0 = substr($0, 1, RSTART - 1)
+      sub(/^[ \t]+@/, "", tag); tagged = 1
+      if (substr(tag, 1, 1) == "!") { if (!index(on, " " substr(tag, 2) " ")) keep = 1 }
+      else if (index(on, " " tag " ")) keep = 1
+    }
+    if (!tagged) keep = 1
+    if (keep == (want == "on")) print
+  }' <<<"$items"
 }
 
 # tty_ok: true when there is a terminal to ask questions on
@@ -195,7 +249,7 @@ home_roots() {
 }
 
 # packages <root>: the stow packages in a root; of home/'s, which every os shares, an os with a home.txt
-# links only the ones it lists
+# links only the ones it lists, and elsewhere the ones whose modules are off stay out
 packages() {
   local d only
   only=$DOTFILES/$(os_id)/home.txt
@@ -205,9 +259,20 @@ packages() {
     done < <(list "$only")
     return 0
   fi
+  only=$(list_off "$DOTFILES/shared/home-modules.txt")
   for d in "$1"/*/; do
-    if [[ -d $d ]]; then basename "$d"; fi
+    d=$(basename "$d")
+    if [[ -d $1/$d ]] && ! grep -qxF "$d" <<<"$only"; then echo "$d"; fi
   done
+}
+
+# packages_off <root>: the ones in a root whose modules are off
+packages_off() {
+  local d
+  [[ ! -f $DOTFILES/$(os_id)/home.txt ]] || return 0
+  while read -r d; do
+    if [[ -n $d && -d $1/$d ]]; then echo "$d"; fi
+  done <<<"$(list_off "$DOTFILES/shared/home-modules.txt")"
 }
 
 # package_files <root> <pkg>: every file a package links, relative to home; finder's .DS_Store isn't one
@@ -278,6 +343,8 @@ link_home() {
   if [[ -n $foreign ]]; then
     die "these folders are links to somewhere else:"$'\n'"${foreign}move them aside, then run dot install again"
   fi
+  # first out with the modules that are off, as one's file may be where another's goes
+  unlink_packages packages_off
   for root in "${roots[@]}"; do
     while IFS= read -r pkg; do
       while IFS= read -r rel; do
@@ -335,11 +402,26 @@ update_mark() {
   progress start "${DOT_ASKPASS:+window}"
 }
 
-# run_steps <function|name>...: runs the functions in order, each by its name in the progress
+# update_runs: true while another dot update, install or modules is at work
+update_runs() {
+  local mark=${XDG_RUNTIME_DIR:-/nowhere}/dotfiles-update.pid pid
+  [[ -f $mark ]] || return 1
+  pid=$(<"$mark")
+  [[ -n $pid && $pid != "$$" ]] && kill -0 "$pid" 2>/dev/null
+}
+
+# run_steps <function|name[|module]>...: runs the functions in order, each by its name in the progress; one that
+# belongs to a module runs while that's on
 run_steps() {
-  local step
-  for step; do progress plan "${step#*|}"; done
+  local step fn name module
+  local -a steps=()
   for step; do
+    IFS='|' read -r fn name module <<<"$step"
+    if [[ -n $module ]] && ! module_on "$module"; then continue; fi
+    steps+=("$fn|$name")
+    progress plan "$name"
+  done
+  for step in "${steps[@]}"; do
     progress step "${step#*|}"
     "${step%%|*}"
   done
@@ -347,11 +429,18 @@ run_steps() {
 
 # unlink_home: removes the links and puts the .bak files back
 unlink_home() {
-  local root pkg rel target
+  unlink_packages packages
+  if [[ -L $HOME/.local/bin/dot ]]; then rm -f "$HOME/.local/bin/dot"; fi
+}
+
+# unlink_packages <packages|packages_off>: removes the links of those packages, and puts back the .bak files
+# link_home moved aside for them
+unlink_packages() {
+  local which=$1 root pkg rel target
   local -a roots pkgs
   mapfile -t roots < <(home_roots)
   for root in "${roots[@]}"; do
-    mapfile -t pkgs < <(packages "$root")
+    mapfile -t pkgs < <("$which" "$root")
     ((${#pkgs[@]})) || continue
     stow -D --ignore='\.DS_Store' -d "$root" -t "$HOME" "${pkgs[@]}"
   done
@@ -361,7 +450,6 @@ unlink_home() {
         target=$HOME/$rel
         if [[ -e $target.bak && ! -e $target && ! -L $target ]]; then mv "$target.bak" "$target"; fi
       done < <(package_files "$root" "$pkg")
-    done < <(packages "$root")
+    done < <("$which" "$root")
   done
-  if [[ -L $HOME/.local/bin/dot ]]; then rm -f "$HOME/.local/bin/dot"; fi
 }

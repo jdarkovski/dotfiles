@@ -54,6 +54,7 @@ godot_engine() {
       mkdir -p "$(dirname "$bin")"
       # a new file moved into place, so a godot that's open keeps running the old one
       install -m 755 "$file" "$bin.new" && mv -f "$bin.new" "$bin"
+      [[ -n $have ]] || installed_note tool godot
       if running godot Godot; then todo "Godot is open on its old release: close it and open it again"; fi
     fi
     rm -rf "$tmp"
@@ -242,7 +243,8 @@ godot_uninstall() {
   local f dir
   dir=$(app_dir godot Godot)
   if running godot Godot; then
-    warn "Godot is open, so it still opens scripts with godot-nvim: close it and run dot uninstall again"
+    warn "Godot is open, so it still opens scripts with godot-nvim: close it and run $(undo_again game-dev)"
+    MODULES_AGAIN+=(game-dev)
     return 0
   fi
   for f in "$dir"/editor_settings-*.tres; do

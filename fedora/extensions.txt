@@ -1,9 +1,9 @@
 # gnome extensions to turn on, by uuid; the others you turn on stay on
-dash-to-dock@micxgx.gmail.com
-blur-my-shell@aunetx
+dash-to-dock@micxgx.gmail.com @look
+blur-my-shell@aunetx @look
 caffeine@patapon.info
 appindicatorsupport@rgcjonas.gmail.com
-CoverflowAltTab@palatis.blogspot.com   # from extensions.gnome.org
+CoverflowAltTab@palatis.blogspot.com @look   # from extensions.gnome.org
 dotfiles-updates@dotfiles   # these dotfiles' own, in fedora/home/gnome/
 # unity's neovim package brings neovim's window forward with it, and would ask to install it otherwise
-activate-window-by-title@lucaswerkmeister.de   # from extensions.gnome.org
+activate-window-by-title@lucaswerkmeister.de @game-dev   # from extensions.gnome.org

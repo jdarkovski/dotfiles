@@ -4,8 +4,8 @@ Everything these dotfiles set up, and where to change it. The [README](../README
 
 ## What install asks
 
-On Fedora and macOS, install asks for the computer's name and your sudo password. The rest comes from
-your GitHub sign-in:
+On Fedora and macOS, install asks which [modules](#modules) you want, the computer's name and your sudo
+password. The rest comes from your GitHub sign-in:
 
 - git's name and email, from your GitHub profile (the no-reply address if your email is private)
 - an SSH key, added to GitHub for login and commit signing
@@ -26,7 +26,26 @@ to nothing: git can clone and pull, and has no name or key to commit with.
 | --- | --- |
 | `dot install` | Sets everything up |
 | `dot update` | Pulls the repo, then updates packages and apps, toolchains, Neovim, VSCodium, the Unity CLI and Claude Code. On Fedora it takes a snapshot of `/` first, and updates Flatpaks, LM Studio and Proton-GE too; on macOS, Homebrew's formulae and casks and the App Store's apps; on Ubuntu Server, apt's packages and the tools that came from their own releases, and it says when Ubuntu wants a restart but never restarts the computer, though services an upgrade touches are restarted. Your settings stay as you left them |
+| `dot modules` | Opens the list of modules to turn on and off. `dot modules on <module>` and `dot modules off <module>` change one, and `dot modules list` shows which are on |
 | `dot uninstall` | Removes the links and restores the `.bak` files they replaced, gives Godot and Unity their own script editors back, and on macOS stops the bar and brings Apple's menu bar back |
+
+## Modules
+
+`shared/modules.txt` names the modules, what each needs and what it's described as. Each computer keeps its
+own choice in `~/.config/dotfiles/modules`, and `dot install` and `dot update` skip what's off. With no such
+file, as on a computer set up before there were modules, every module is on. Ubuntu Server has none.
+
+In any list, a line that ends in `@game-dev` belongs to that module, one with two tags is there while either
+is on, and one with `@!programming` is there while Programming is off. A line with no tag is always there.
+
+Turning a module off uninstalls what these dotfiles installed for it, noted in
+`~/.local/state/dotfiles/installed`. What you had already, what another module wants and what something else
+you installed needs all stay. On a computer set up before there were modules there's no note, so any app in
+the lists counts; the list it shows before it asks is the place to check. A change that stops halfway, with the
+network gone say, is carried on with the next time you run `dot modules` or press Apply.
+
+Left behind are the package sources, Xcode, the 32-bit video drivers, `~/.cargo` without its toolchain,
+Proton-GE, gdscript-formatter and Blender's MCP add-ons.
 
 ## What you get
 
@@ -58,8 +77,11 @@ Edit a list, then run `dot install`.
 
 | Add or remove | File |
 | --- | --- |
+| Module | `shared/modules.txt`, then its tag in the other lists |
+| Config files that belong to a module | `shared/home-modules.txt` |
 | Package, on Fedora | `fedora/packages.txt` |
 | COPR | `fedora/copr.txt` |
+| App from its own releases page | `fedora/releases.txt` or `macos/releases.txt` |
 | ROCm package, on AMD GPUs | `fedora/rocm.txt` |
 | Flatpak | `fedora/flatpaks.txt` |
 | App to remove, on Fedora | `fedora/remove.txt` |
@@ -89,6 +111,7 @@ Edit a list, then run `dot install`.
 | VSCodium key | `shared/vscodium-settings.json` for Vim's, in the editor; `shared/vscodium-keybindings.json` for the explorer, terminal and panels |
 | Claude plugin | `shared/claude-plugins.txt` |
 | Claude plugin of these dotfiles' own | `claude/`, listed in `claude/.claude-plugin/marketplace.json` (Claude reads it in place) |
+| Claude MCP server's module | `shared/claude-servers.txt` |
 | Claude setting | `shared/claude-settings.json` |
 | LM Studio setting | `shared/lmstudio-settings.json` |
 | Config file | `home/<app>/`, laid out as in `~`; `fedora/home/<app>/`, `macos/home/<app>/` or `ubuntu/home/<app>/` for one that only that OS links |

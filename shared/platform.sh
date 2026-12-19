@@ -4,7 +4,7 @@
 
 # an update begun by older files still has their lib.sh in memory, which these steps have outgrown, so it
 # starts again with the files it just pulled
-if [[ ${DOT_LIB:-1} -lt 2 ]]; then
+if [[ ${DOT_LIB:-1} -lt 3 ]]; then
   if [[ -n ${DOT_RESTARTED:-} ]]; then
     printf 'error: %s\n' "the dotfiles' lib.sh is older than their steps: run dot install" >&2
     exit 1

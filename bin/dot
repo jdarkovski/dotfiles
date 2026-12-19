@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# dot: runs install.sh, update.sh or uninstall.sh from the repo this link points into
+# dot: runs install.sh, update.sh, modules.sh or uninstall.sh from the repo this link points into
 set -euo pipefail
 
 root=$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")
@@ -9,8 +9,12 @@ case ${1:-} in
     shift
     exec "$root/$cmd.sh" "$@"
     ;;
+  modules)
+    shift
+    exec "$root/modules.sh" "$@"
+    ;;
   *)
-    echo "usage: dot install | update | uninstall" >&2
+    echo "usage: dot install | update | modules | uninstall" >&2
     exit 2
     ;;
 esac

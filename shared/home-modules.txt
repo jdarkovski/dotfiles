@@ -1,0 +1,12 @@
+# the folders in home/, fedora/home/ and macos/home/ that belong to a module; the others are always linked
+claude @claude
+godot @game-dev
+unity @game-dev
+blender @game-dev @creative
+vscodium @programming
+mise-languages @programming
+# neovim with only the packs that need no language installed, as on ubuntu server
+nvim-light @!programming
+gaming @gaming
+gtk @look
+sketchybar @look

@@ -24,10 +24,31 @@ open_app_pids() {
   for name in "${names[@]}"; do pgrep -x "$name" || true; done
 }
 
+# open_app_wanted <app>: whether a step has anything to do with it: one of its modules is on, and is turned on
+# or off now where that's what is happening
+open_app_wanted() {
+  local id ids
+  case $1 in
+    Steam) ids=gaming ;;
+    Blender) ids="claude game-dev creative" ;;
+    Godot | Unity) ids=game-dev ;;
+    "LM Studio") ids=local-ai ;;
+  esac
+  for id in $ids; do
+    if [[ -n ${MODULES_CHANGING:-} ]]; then
+      if module_changed "$id"; then return 0; fi
+    elif module_on "$id"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # open_apps: the ones that are open, one a line
 open_apps() {
   local app
   for app in "${OPEN_APPS[@]}"; do
+    open_app_wanted "$app" || continue
     if [[ -n $(open_app_pids "$app") ]]; then echo "$app"; fi
   done
 }

@@ -4,29 +4,29 @@
 # dot install sets each one that differs; dot update leaves them alone
 
 # as this mac was set by hand: appearance and the desktop
-NSGlobalDomain AppleInterfaceStyle string Dark
+NSGlobalDomain AppleInterfaceStyle string Dark @look
 # graphite as the accent, which sits with kanagawa dragon where the colours don't; the highlight is
 # left to follow it
-NSGlobalDomain AppleAccentColor int -1
-NSGlobalDomain AppleAquaColorVariant int 6
-NSGlobalDomain AppleHighlightColor delete
+NSGlobalDomain AppleAccentColor int -1 @look
+NSGlobalDomain AppleAquaColorVariant int 6 @look
+NSGlobalDomain AppleHighlightColor delete @look
 # icons and widgets in the clear style, the dark one
-NSGlobalDomain AppleIconAppearanceTheme string ClearDark
-com.apple.WindowManager StandardHideDesktopIcons bool true
-com.apple.WindowManager HideDesktop bool true
-com.apple.WindowManager StandardHideWidgets bool true
-com.apple.WindowManager StageManagerHideWidgets bool true
-com.apple.WindowManager EnableTiledWindowMargins bool false
+NSGlobalDomain AppleIconAppearanceTheme string ClearDark @look
+com.apple.WindowManager StandardHideDesktopIcons bool true @look
+com.apple.WindowManager HideDesktop bool true @look
+com.apple.WindowManager StandardHideWidgets bool true @look
+com.apple.WindowManager StageManagerHideWidgets bool true @look
+com.apple.WindowManager EnableTiledWindowMargins bool false @look
 
 # apple's menu bar, for when the pointer brings it down: a background behind it, so it's dark whatever
 # is underneath, and the battery with its percentage
-NSGlobalDomain SLSMenuBarUseBlurredAppearance bool true
+NSGlobalDomain SLSMenuBarUseBlurredAppearance bool true @look
 -currentHost com.apple.controlcenter BatteryShowPercentage bool true
 
 # the dock: hidden until the pointer reaches it, small, no recent apps
-com.apple.dock autohide bool true
-com.apple.dock tilesize int 48
-com.apple.dock show-recents bool false
+com.apple.dock autohide bool true @look
+com.apple.dock tilesize int 48 @look
+com.apple.dock show-recents bool false @look
 
 # finder: list view, the path bar, every extension, new windows on your home folder, the trash emptied
 # after 30 days

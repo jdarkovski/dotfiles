@@ -15,12 +15,12 @@ gnome_install() {
   fi
   local uuid
   gnome_drives
-  for uuid in "${EGO_EXTENSIONS[@]}"; do
+  while read -r uuid; do
     ego_install "$uuid" || todo "$uuid didn't install; dot update tries again"
-  done
-  gnome_blur_pipeline
-  gnome_settings
-  gnome_app_folders
+  done < <(ego_wanted)
+  for_module look gnome_blur_pipeline
+  gnome_settings < <(list "$DOTFILES/fedora/gsettings.txt")
+  for_module look gnome_app_folders
   gnome_extensions
   gnome_shortcuts
   gnome_vrr
@@ -32,21 +32,72 @@ gnome_update() {
   [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]] || return 0
   local uuid
   gnome_drives
-  for uuid in "${EGO_EXTENSIONS[@]}"; do ego_install "$uuid" || true; done
+  while read -r uuid; do ego_install "$uuid" || true; done < <(ego_wanted)
+}
+
+# ego_wanted: the extensions from extensions.gnome.org whose modules are on
+ego_wanted() {
+  local uuid wanted
+  wanted=$(list "$DOTFILES/fedora/extensions.txt")
+  for uuid in "${EGO_EXTENSIONS[@]}"; do
+    if grep -qxF "$uuid" <<<"$wanted"; then echo "$uuid"; fi
+  done
+}
+
+# gnome_look_install: the desktop look's extensions, settings and app folders alone, as the other settings may
+# have been changed by you since install
+gnome_look_install() {
+  local uuid
+  local -a look
+  [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]] && have gsettings || return 0
+  while read -r uuid; do
+    ego_install "$uuid" || todo "$uuid didn't install; dot update tries again"
+  done < <(ego_wanted)
+  gnome_blur_pipeline
+  gnome_settings < <(list_of look "$DOTFILES/fedora/gsettings.txt")
+  gnome_app_folders
+  # one you had turned off yourself is back on too, as that's what you've just asked for
+  mapfile -t look < <(list_of look "$DOTFILES/fedora/extensions.txt")
+  gnome_extensions_off disabled "${look[@]}"
+  gnome_extensions "${look[@]}"
+}
+
+# gnome_dev_install: game dev's extensions alone, as the others may have been turned off by you since install
+gnome_dev_install() {
+  local uuid
+  local -a dev
+  [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]] && have gsettings || return 0
+  mapfile -t dev < <(list_of game-dev "$DOTFILES/fedora/extensions.txt")
+  for uuid in "${dev[@]}"; do ego_install "$uuid" || todo "$uuid didn't install; dot update tries again"; done
+  gnome_extensions_off disabled "${dev[@]}"
+  gnome_extensions "${dev[@]}"
+}
+
+# gnome_look_uninstall: gnome's own look: each of the look's settings that's still as these dotfiles set it is
+# reset, its extensions are off, and the app grid has gnome's folders and order again, with any folder you made;
+# what you've changed since stays. the extensions these dotfiles installed are uninstalled with the packages
+gnome_look_uninstall() {
+  local schema=org.gnome.desktop.app-folders
+  local -a look yours folders
+  [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]] && have gsettings || return 0
+  say "giving gnome its own look back"
+  gnome_settings reset < <(list_of look "$DOTFILES/fedora/gsettings.txt")
+  mapfile -t look < <(list_of look "$DOTFILES/fedora/extensions.txt")
+  gnome_extensions_off enabled "${look[@]}"
+  mapfile -t yours < <(gnome_items $schema folder-children | grep -vxF -f <(gnome_folder_ids) || true)
+  gsettings reset $schema folder-children
+  if ((${#yours[@]})); then
+    mapfile -t folders < <({ gnome_items $schema folder-children; printf '%s\n' "${yours[@]}"; } | awk '!seen[$0]++')
+    gsettings set $schema folder-children "$(strv "${folders[@]}")"
+  fi
+  gsettings reset org.gnome.shell app-picker-layout
 }
 
 # gnome_uninstall: these dotfiles' own extension off, with the empty folder its links leave, which gnome
 # would warn about, and what its last check found; the other extensions stay
 gnome_uninstall() {
-  local uuid=dotfiles-updates@dotfiles item
-  local -a on=() keep=()
-  if [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]] && have gsettings; then
-    mapfile -t on < <(gnome_enabled)
-    for item in "${on[@]}"; do [[ $item == "$uuid" ]] || keep+=("$item"); done
-    if ((${#keep[@]} < ${#on[@]})); then
-      gsettings set org.gnome.shell enabled-extensions "$(strv "${keep[@]}")"
-    fi
-  fi
+  local uuid=dotfiles-updates@dotfiles
+  if [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]] && have gsettings; then gnome_extensions_off enabled "$uuid"; fi
   if [[ -e $DRIVE_RULES ]]; then
     as_root rm -f "$DRIVE_RULES"
     as_root udevadm control --reload || true
@@ -55,14 +106,34 @@ gnome_uninstall() {
   rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-updates"
 }
 
-# gnome_enabled: the extensions that are on, one a line
-gnome_enabled() {
+# gnome_extensions_off <enabled|disabled> <uuid>...: those extensions out of gnome's list of the ones that are
+# on, or of the ones kept off. gnome-extensions disable would put them in the second, which wins over the first
+gnome_extensions_off() {
+  local which=$1 item
+  local -a on=() keep=()
+  shift
+  mapfile -t on < <(gnome_enabled "$which")
+  for item in "${on[@]}"; do [[ " $* " == *" $item "* ]] || keep+=("$item"); done
+  if ((${#keep[@]} < ${#on[@]})); then
+    gsettings set org.gnome.shell "$which-extensions" "$(strv "${keep[@]}")"
+  fi
+}
+
+# gnome_enabled [disabled]: the extensions that are on, or kept off, one a line
+gnome_enabled() { gnome_items org.gnome.shell "${1:-enabled}-extensions"; }
+
+# gnome_folder_ids: what app-folders.txt's folders go by in gnome's settings, one a line
+gnome_folder_ids() { list "$DOTFILES/fedora/app-folders.txt" | sed -nE 's/^\[(.*)\].*/\L\1/p' | tr ' ' '-'; }
+
+# gnome_items <schema> <key>: the items of a setting that's a list, one a line
+gnome_items() {
   local current
-  current=$(gsettings get org.gnome.shell enabled-extensions)
+  current=$(gsettings get "$1" "$2")
   tr -d "[]' " <<<"${current#@as }" | tr , '\n' | sed '/^$/d'
 }
 
-# every line of gsettings.txt, set where it differs; a schema gnome doesn't know yet waits for a re-login
+# gnome_settings [reset]: the lines of gsettings.txt on its input, each set where it differs, or with reset put
+# back to gnome's own where it doesn't; a schema gnome doesn't know yet waits for a re-login
 gnome_settings() {
   local schema key value dir
   local -a gs
@@ -77,15 +148,20 @@ gnome_settings() {
         fi
       done
       if [[ ${#gs[@]} == 1 ]]; then
+        [[ ${1:-} != reset ]] || continue
         warn "gnome doesn't know $schema yet, so its $key waits"
         todo "log out and back in, then run dot install again to set $schema $key"
         continue
       fi
     fi
-    [[ $("${gs[@]}" get "$schema" "$key") == "$value" ]] && continue
+    if [[ $("${gs[@]}" get "$schema" "$key" </dev/null) == "$value" ]]; then
+      if [[ ${1:-} == reset ]]; then "${gs[@]}" reset "$schema" "$key" </dev/null; fi
+      continue
+    fi
+    [[ ${1:-} != reset ]] || continue
     say "setting $schema $key"
     "${gs[@]}" set "$schema" "$key" "$value"
-  done < <(list "$DOTFILES/fedora/gsettings.txt")
+  done
 }
 
 # strv <items...>: the items as a string array, as gsettings get prints it
@@ -183,13 +259,15 @@ gnome_app_folders() {
   gsettings set org.gnome.shell app-picker-layout "$layout"
 }
 
-# the extensions in extensions.txt join the ones already on; a new one starts at the next login
+# gnome_extensions [uuid]...: those extensions, or every one in extensions.txt, join the ones already on; a new one
+# starts at the next login
 gnome_extensions() {
   local current uuid have list=""
-  local -a on=()
+  local -a on=() wanted=("$@")
   local changed=0
+  (($#)) || mapfile -t wanted < <(list "$DOTFILES/fedora/extensions.txt")
   mapfile -t on < <(gnome_enabled)
-  for uuid in $(list "$DOTFILES/fedora/extensions.txt"); do
+  for uuid in "${wanted[@]}"; do
     have=0
     for current in "${on[@]}"; do [[ $current == "$uuid" ]] && have=1; done
     if ((!have)); then
@@ -249,7 +327,7 @@ gnome_blur_pipeline() {
 
 # ego_install <uuid>: the newest build of an extension for this gnome, from extensions.gnome.org
 ego_install() {
-  local uuid=$1 shell info version url have dir tmp
+  local uuid=$1 shell info version url have dir tmp new=0
   shell=$(gnome-shell --version)
   shell=${shell//[^0-9.]/}
   shell=${shell%%.*}
@@ -264,6 +342,8 @@ ego_install() {
     return 1
   fi
   dir=$HOME/.local/share/gnome-shell/extensions/$uuid
+  # one that was here already is yours
+  [[ -d $dir ]] || new=1
   have=$(jq -r '.version // empty' "$dir/metadata.json" 2>/dev/null || true)
   [[ $have == "$version" ]] && return 0
   tmp=$(mktemp -d)
@@ -278,6 +358,7 @@ ego_install() {
     rm -rf "$tmp"
     return 1
   fi
+  if ((new)); then installed_note gnome "$uuid"; fi
   rm -rf "$tmp"
 }
 

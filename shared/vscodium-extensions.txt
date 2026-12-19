@@ -1,7 +1,7 @@
 # vscodium's extensions, from open vsx; copilot isn't there, so it lives in neovim
-geequlim.godot-tools
+geequlim.godot-tools @game-dev
 editorconfig.editorconfig
-anthropic.claude-code
+anthropic.claude-code @claude
 github.vscode-pull-request-github
 redhat.vscode-yaml
 timonwong.shellcheck
@@ -17,6 +17,6 @@ llvm-vs-code-extensions.vscode-clangd
 vadimcn.vscode-lldb
 ms-vscode.cmake-tools
 muhammad-sammy.csharp
-kleber-swf.unity-code-snippets
+kleber-swf.unity-code-snippets @game-dev
 ziglang.vscode-zig
 vscodevim.vim

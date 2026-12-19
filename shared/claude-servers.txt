@@ -1,0 +1,6 @@
+# claude's mcp servers that belong to a module; the others come with claude itself (shared/claude.sh)
+godot-mcp-toolkit @game-dev
+unity @game-dev
+brp @game-dev
+blender @game-dev @creative
+blender_official @game-dev @creative

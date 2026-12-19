@@ -9,7 +9,7 @@ vscodium_install() {
   while read -r id; do
     grep -qixF "$id" <<<"$have" && continue
     say "installing vscodium's $id"
-    quiet codium --install-extension "$id" || warn "couldn't install $id"
+    if quiet codium --install-extension "$id"; then installed_note extension "$id"; else warn "couldn't install $id"; fi
   done < <(list "$DOTFILES/shared/vscodium-extensions.txt")
   vscodium_netcoredbg
 }

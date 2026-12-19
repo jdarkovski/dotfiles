@@ -6,3 +6,8 @@ Exec=dotfiles-updater
 Icon=view-refresh-symbolic
 NoDisplay=true
 StartupNotify=true
+Actions=modules;
+
+[Desktop Action modules]
+Name=Modules
+Exec=dotfiles-updater --modules

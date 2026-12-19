@@ -27,7 +27,7 @@ hyperfine
 # what fedora has and macos doesn't: ffmpeg, wget, and podman for containers, whose linux vm install makes
 ffmpeg
 wget
-podman
+podman @programming
 
 # git
 git
@@ -39,26 +39,26 @@ gh
 # toolchains (mise brings node, bun, go, java, kotlin, zig and sesh; rust comes from rustup's own
 # installer, as homebrew has no rustup-init; the c and c++ compilers are apple's, and make is too)
 mise
-uv
-dotnet@10
-cmake
+uv @programming
+dotnet@10 @programming
+cmake @programming
 
 # neovim
 neovim
 tree-sitter-cli
 
 # what the blender skills' image scripts use (shared/claude-skills.txt)
-opencv
-numpy
-scipy
-pillow
+opencv @claude
+numpy @claude
+scipy @claude
+pillow @claude
 
 # claude's reverse-engineering server (rea) and its engines; the debugger is xcode's lldb
-rizin
-binwalk
+rizin @claude
+binwalk @claude
 
 # the status bar that stands in for apple's menu bar; from the tap in taps.txt
-sketchybar
+sketchybar @look
 
 # what the steps themselves use: app store installs, the default browser, the apps that open each
 # type of file, and touch id for sudo in tmux

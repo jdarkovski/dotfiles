@@ -35,6 +35,9 @@ system_update() {
 # here, and with no stdin it can't sit on a question its hidden output never shows
 dnf_query() { as_root dnf -y "$@" </dev/null 2>/dev/null; }
 
+# dnf_here <args...>: a dnf that only looks at what's installed, which needs neither root nor the repos
+dnf_here() { dnf -y "$@" </dev/null 2>/dev/null; }
+
 # system_snapshots: snapper for / on btrfs, for the snapshot each dot update takes first; no hourly
 # ones, and the last 10 kept
 system_snapshots() {
@@ -67,7 +70,7 @@ system_repos() {
       as_root dnf copr enable -y "$copr"
     fi
   done
-  if [[ ! -f /etc/yum.repos.d/vscodium.repo ]]; then
+  if module_on programming && [[ ! -f /etc/yum.repos.d/vscodium.repo ]]; then
     say "adding vscodium's repo"
     as_root rpmkeys --import https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/-/raw/master/pub.gpg
     as_root tee /etc/yum.repos.d/vscodium.repo >/dev/null <<'EOF'
@@ -93,7 +96,7 @@ repo_gpgcheck=1
 skip_if_unavailable=1
 EOF
   )
-  if [[ $(cat /etc/yum.repos.d/unityhub.repo 2>/dev/null) != "$hub" ]]; then
+  if module_on game-dev && [[ $(cat /etc/yum.repos.d/unityhub.repo 2>/dev/null) != "$hub" ]]; then
     say "setting up unity hub's repo"
     printf '%s\n' "$hub" | as_root tee /etc/yum.repos.d/unityhub.repo >/dev/null
   fi
@@ -133,25 +136,46 @@ system_packages() {
   if ((${#missing[@]})); then
     say "installing ${#missing[@]} packages"
     as_root dnf install -y "${missing[@]}"
+    installed_note rpm "${missing[@]}"
   fi
   for pkg in "${vendor[@]}"; do
     say "installing $pkg"
-    as_root dnf install -y "$pkg" || todo "$pkg didn't install, as its repo may be down: run dot install again"
+    if as_root dnf install -y "$pkg"; then
+      installed_note rpm "$pkg"
+    else
+      todo "$pkg didn't install, as its repo may be down: run dot install again"
+    fi
   done
+  system_mark || warn "dnf couldn't mark the packages in the list as wanted"
 }
 
-# rpm fusion's video drivers, 64 and 32 bit for steam; runs after the packages, as steam pulls in fedora's
+# system_mark: a package in the list that was here already, as something else needed it, is wanted in its own
+# right, or dnf would take it along once that other one goes
+system_mark() {
+  local came
+  local -a mark
+  came=$(dnf_here repoquery --installed --qf '%{name}\t%{reason}\n') || return 1
+  mapfile -t mark < <(sed -n 's/\t.*Dependency$//p' <<<"$came" |
+    grep -xF -f <(list "$DOTFILES/fedora/packages.txt") | sort -u || true)
+  ((${#mark[@]})) || return 0
+  as_root dnf mark -y user "${mark[@]}" >/dev/null
+}
+
+# rpm fusion's video drivers, 64 bit, and 32 bit too for steam; runs after the packages, as steam pulls in
+# fedora's
 system_drivers() {
-  if ! rpm -q --quiet mesa-va-drivers-freeworld.x86_64 mesa-va-drivers-freeworld.i686; then
+  local -a decoding=(mesa-va-drivers-freeworld.x86_64)
+  if module_on gaming; then decoding+=(mesa-va-drivers-freeworld.i686); fi
+  if ! rpm -q --quiet "${decoding[@]}"; then
     say "installing rpm fusion's video decoding drivers"
-    as_root dnf install -y mesa-va-drivers-freeworld.x86_64 mesa-va-drivers-freeworld.i686
+    as_root dnf install -y "${decoding[@]}"
   fi
   # the swap removes both of fedora's builds but brings back only the 64-bit one, so the 32-bit one follows
   if rpm -q --quiet mesa-vulkan-drivers; then
     say "swapping fedora's vulkan drivers for rpm fusion's"
     as_root dnf swap -y mesa-vulkan-drivers mesa-vulkan-drivers-freeworld
   fi
-  if ! rpm -q --quiet mesa-vulkan-drivers-freeworld.i686; then
+  if module_on gaming && ! rpm -q --quiet mesa-vulkan-drivers-freeworld.i686; then
     say "installing rpm fusion's 32-bit vulkan driver for steam"
     as_root dnf install -y mesa-vulkan-drivers-freeworld.i686
   fi
@@ -159,22 +183,32 @@ system_drivers() {
 
 # the installed packages from remove.txt, except any that something you keep still needs
 system_removals() {
-  local pkg needer
-  local -a wanted installed remove=()
+  local -a wanted installed remove
   mapfile -t wanted < <(list "$DOTFILES/fedora/remove.txt")
   ((${#wanted[@]})) || return 0
   mapfile -t installed < <(rpm -qa --qf '%{NAME}\n' "${wanted[@]}" | sort -u)
   ((${#installed[@]})) || return 0
-  # dnf takes whatever needs a removed package with it, so a package is removed only while everything
-  # that needs it goes too; keeping one can keep another, so this repeats until nothing changes
-  remove=("${installed[@]}")
-  local -a left
-  local kept=1
+  mapfile -t remove < <(system_unneeded "${installed[@]}")
+  ((${#remove[@]})) || return 0
+  say "removing ${remove[*]}"
+  as_root dnf remove -y "${remove[@]}"
+}
+
+# system_unneeded <package>...: the ones nothing that stays needs, one a line. dnf takes whatever needs a
+# removed package with it, so a package is removed only while everything that needs it goes too; keeping one
+# can keep another, so this repeats until nothing changes
+system_unneeded() {
+  local pkg needer all kept=1
+  local -a remove=("$@") left
   while ((kept && ${#remove[@]})); do
     kept=0 left=()
     for pkg in "${remove[@]}"; do
-      needer=$(dnf_query repoquery --installed --whatrequires "$pkg" --qf '%{name}\n' |
-        grep -vxF -f <(printf '%s\n' "${remove[@]}") | head -n 1 || true)
+      # with no answer it stays, as dnf would take what needs it along
+      if all=$(dnf_query repoquery --installed --whatrequires "$pkg" --qf '%{name}\n'); then
+        needer=$(grep -vxF -f <(printf '%s\n' "${remove[@]}") <<<"$all" | grep -m 1 . || true)
+      else
+        needer="something dnf couldn't name"
+      fi
       if [[ -n $needer ]]; then
         warn "keeping $pkg: $needer needs it"
         kept=1
@@ -184,7 +218,5 @@ system_removals() {
     done
     remove=("${left[@]}")
   done
-  ((${#remove[@]})) || return 0
-  say "removing ${remove[*]}"
-  as_root dnf remove -y "${remove[@]}"
+  if ((${#remove[@]})); then printf '%s\n' "${remove[@]}"; fi
 }

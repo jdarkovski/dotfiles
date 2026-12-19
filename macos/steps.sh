@@ -2,6 +2,7 @@
 # shellcheck shell=bash
 
 os_install() {
+  modules_first ask
   system_first
   ask_questions
   keep_sudo
@@ -15,33 +16,35 @@ os_install() {
   git_install
   toolchains_install
   neovim_install
-  vscodium_install
-  godot_install
-  unity_install
-  claude_install
+  for_module programming vscodium_install
+  for_module game-dev godot_install
+  for_module game-dev unity_install
+  for_module claude claude_install
   desktop_install
-  bar_install
+  for_module look bar_install
   security_install
-  llm_install
+  for_module local-ai llm_install
+  modules_settled
 }
 
 # macos's settings stay as you left them: desktop_install, bar_install and security_install are install's
 # alone; a running bar only reads its config again
 os_update() {
+  modules_first
   keep_sudo
   open_apps_ask
   system_update
   apps_update
   link_home
-  bar_update
+  for_module look bar_update
   shell_update
   toolchains_update
   neovim_update
-  vscodium_update
-  unity_update
-  claude_update
-  godot_update
-  llm_update
+  for_module programming vscodium_update
+  for_module game-dev unity_update
+  for_module claude claude_update
+  for_module game-dev godot_update
+  for_module local-ai llm_update
 }
 
 os_uninstall() {
@@ -57,7 +60,11 @@ os_uninstall() {
 
 # os_signins: what only you can sign in to, said last
 os_signins() {
-  todo "sign in to Claude (claude), Copilot (:Copilot auth in Neovim), Spotify and Vesktop"
+  local -a to=()
+  if module_on claude; then to+=("Claude (claude)"); fi
+  if module_on programming; then to+=("Copilot (:Copilot auth in Neovim)"); fi
+  if module_on social; then to+=("Spotify" "Vesktop"); fi
+  if ((${#to[@]})); then todo "sign in to $(and_list "${to[@]}")"; fi
 }
 
 # os_uninstall_notes: what uninstall leaves behind, said once it's done
