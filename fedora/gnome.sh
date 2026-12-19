@@ -6,12 +6,15 @@
 # brings neovim forward with, isn't in fedora at all
 EGO_EXTENSIONS=(CoverflowAltTab@palatis.blogspot.com blur-my-shell@aunetx activate-window-by-title@lucaswerkmeister.de)
 
+DRIVE_RULES=${DRIVE_RULES:-/etc/udev/rules.d/90-dotfiles-hidden-drives.rules}
+
 gnome_install() {
   if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} ]] || ! have gsettings; then
     todo "gnome's settings need the desktop: run dot install again from a terminal on it"
     return 0
   fi
   local uuid
+  gnome_drives
   for uuid in "${EGO_EXTENSIONS[@]}"; do
     ego_install "$uuid" || todo "$uuid didn't install; dot update tries again"
   done
@@ -28,6 +31,7 @@ gnome_install() {
 gnome_update() {
   [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]] || return 0
   local uuid
+  gnome_drives
   for uuid in "${EGO_EXTENSIONS[@]}"; do ego_install "$uuid" || true; done
 }
 
@@ -42,6 +46,10 @@ gnome_uninstall() {
     if ((${#keep[@]} < ${#on[@]})); then
       gsettings set org.gnome.shell enabled-extensions "$(strv "${keep[@]}")"
     fi
+  fi
+  if [[ -e $DRIVE_RULES ]]; then
+    as_root rm -f "$DRIVE_RULES"
+    as_root udevadm control --reload || true
   fi
   rmdir "$HOME/.local/share/gnome-shell/extensions/$uuid" 2>/dev/null || true
   rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-updates"
@@ -87,14 +95,32 @@ strv() {
   if [[ -n $out ]]; then echo "[$out]"; else echo "@as []"; fi
 }
 
+# gnome_drives: the drives in hidden-drives.rules neither mounted nor shown; one mounted already is
+# unmounted, as it would stay in view until the next login
+gnome_drives() {
+  local rules=$DOTFILES/fedora/hidden-drives.rules dev
+  cmp -s "$rules" "$DRIVE_RULES" && return 0
+  say "hiding the Scarlett's Welcome Disk"
+  if ! as_root install -D -m 644 "$rules" "$DRIVE_RULES" || ! as_root udevadm control --reload; then
+    warn "couldn't hide the Scarlett's Welcome Disk"
+    return 0
+  fi
+  for dev in /dev/disk/by-id/usb-Scarlett_Welcome_Disk_*; do
+    [[ -b $dev ]] || continue
+    if findmnt --source "$dev" >/dev/null 2>&1; then as_root umount "$dev" || true; fi
+    as_root udevadm trigger --action=change "$(readlink -f "$dev")" || true
+  done
+}
+
 # gnome_app_folders: the folders in app-folders.txt in place of gnome's own (System, Utilities, YaST and
 # Pardus), beside any you made, and the grid as one page: the apps on their own and the folders in the
 # file's order, then yours, then any app that's in none of them
 gnome_app_folders() {
   local schema=org.gnome.desktop.app-folders base=/org/gnome/desktop/app-folders/folders
-  local line name="" cats="" id key value current layout="" i=0
-  local -a apps=() loose=() categories=() excluded=() favorites=() ids=() children=()
+  local line app name="" cats="" id key value current layout="" i=0
+  local -a apps=() loose=() categories=() excluded=() favorites=() ids=() children=() named=()
   local changed=0
+  mapfile -t named < <(list "$DOTFILES/fedora/app-folders.txt" | sed -e '/^\[/d' -e 's/$/.desktop/')
   mapfile -t favorites < <(gsettings get org.gnome.shell favorite-apps | tr -d "[]' " | tr , '\n' |
     sed -e '/^$/d' -e '/^@as$/d')
   # a [] at the end closes the last folder
@@ -106,8 +132,14 @@ gnome_app_folders() {
         ids+=("$id")
         read -ra categories <<<"$cats"
         excluded=()
-        # the dock's apps are hidden from the grid, so they stay out of a folder that takes a category
-        ((${#categories[@]})) && excluded=("${favorites[@]}")
+        # out of a folder that takes a category: the dock's apps, as they're hidden from the grid, and the
+        # apps that have their place by name somewhere else
+        if ((${#categories[@]})); then
+          excluded=("${favorites[@]}")
+          for app in "${named[@]}"; do
+            [[ " ${apps[*]} ${excluded[*]} " == *" $app "* ]] || excluded+=("$app")
+          done
+        fi
         for key in name translate apps categories excluded-apps; do
           case $key in
             name) value="'$name'" ;;

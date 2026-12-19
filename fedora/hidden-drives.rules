@@ -1,0 +1,5 @@
+# drives gnome doesn't mount or show, in files or the dock; installed in /etc/udev/rules.d by gnome_drives
+# (fedora/gnome.sh)
+
+# the Welcome Disk of focusrite's scarlett interfaces, a link to their sign-up page; the sound isn't touched
+SUBSYSTEM=="block", ENV{ID_VENDOR_ID}=="1235", ENV{ID_USB_MODEL}=="Welcome_Disk", ENV{UDISKS_IGNORE}="1"

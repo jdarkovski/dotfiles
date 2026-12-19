@@ -31,6 +31,8 @@ org.gnome.shell.extensions.blur-my-shell.applications dynamic-opacity false
 org.gnome.shell.extensions.blur-my-shell.applications pipeline 'pipeline_apps'
 org.gnome.shell.extensions.blur-my-shell.applications blur-on-overview true
 org.gnome.shell.extensions.blur-my-shell.overview blur true
+# an open folder's text: 2 follows the dark style; 0, which once left it alone, is black text since v80
+org.gnome.shell.extensions.blur-my-shell.appfolder style-dialogs 2
 org.gnome.shell.extensions.coverflowalttab switcher-background-color (1.0, 1.0, 1.0)
 
 # the dock

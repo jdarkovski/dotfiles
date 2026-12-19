@@ -242,3 +242,48 @@ ok "turned on by install" grep -qx "dotfiles-updates@dotfiles" <<<"$(lib && list
 
 # the extension's words, where there's a gjs to run them
 if command -v gjs >/dev/null; then gjs -m "$REPO/tests/gnome_state.js"; fi
+
+# the app grid: folders take apps by category, but none that's in the dock or has its place by name elsewhere
+(
+  load fedora
+  stub gsettings 'case "$*" in
+  "get org.gnome.shell favorite-apps") echo "['"'"'steam.desktop'"'"']" ;;
+  get*) echo "@as []" ;;
+esac'
+  : >"$T/calls"
+  gnome_app_folders >/dev/null
+  excluded=$(grep "/internet/ excluded-apps" "$T/calls" | grep " set ")
+  for app in steam org.gnome.Settings org.neovim.nvim; do ok "$app stays out" grep -qF "'$app.desktop'" <<<"$excluded"; done
+  no "its own app doesn't" grep -qF "'chromium-browser.desktop'" <<<"$excluded"
+  called "/internet/ categories ['Network']"
+  called "/internet/ apps ['chromium-browser.desktop', 'discord.desktop']"
+)
+
+# the file types: each once, to an app by its id, and the ones other apps claim to the right one
+types=$REPO/fedora/home/gnome/.local/share/applications/mimeapps.list
+eq "each type once" "" "$(grep "=" "$types" | cut -d= -f1 | sort | uniq -d)"
+eq "every line whole" "" "$(grep -vE '^(#.*|\[Default Applications\]|[a-z-]+/[^ =]+=([^ ;=]+\.desktop;?)+)?$' "$types" || true)"
+for t in application/json application/xml text/markdown text/vnd.trolltech.linguist text/plain; do
+  ok "$t in neovim" grep -q "^$t=org.neovim.nvim.desktop;" "$types"
+done
+ok "web pages in firefox" grep -qx "text/html=org.mozilla.firefox.desktop" "$types"
+ok "ogg in the audio player" grep -qx "audio/ogg=org.gnome.Decibels.desktop" "$types"
+
+# the hidden drives: the rule goes in once, and out with uninstall
+(
+  load fedora
+  DRIVE_RULES=$T/rules.d/90.rules
+  stub udevadm
+  stub findmnt 'exit 1'
+  : >"$T/calls"
+  gnome_drives >/dev/null
+  called "install -D -m 644 $REPO/fedora/hidden-drives.rules $DRIVE_RULES"
+  called "udevadm control --reload"
+  mkdir -p "$T/rules.d"
+  cp "$REPO/fedora/hidden-drives.rules" "$DRIVE_RULES"
+  : >"$T/calls"
+  gnome_drives
+  not_called "udevadm"
+  (unset DBUS_SESSION_BUS_ADDRESS; gnome_uninstall)
+  called "rm -f $DRIVE_RULES"
+)

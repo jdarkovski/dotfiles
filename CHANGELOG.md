@@ -19,6 +19,17 @@ All notable changes to this project are documented here. The format is based on
   computer doesn't sleep meanwhile. `dot update` in a terminal is as it was.
 - `dot update` says when some of Neovim's plugins or language tools didn't update, and when one of the
   places Fedora's packages come from can't be reached, which both passed for success before.
+- Chromium: Fedora's, and ungoogled-chromium on macOS, as Homebrew's own Chromium is disabled.
+  Firefox stays the default browser. Claude's Playwright drives this Chromium, in place of a build of
+  its own that a new Playwright release could leave missing until the next `dot update`.
+- HandBrake, Blockbench, Obsidian, Prism Launcher and Heroic Games Launcher, on Fedora and macOS, and
+  EasyEffects and Lutris on Fedora; fastfetch, duf and hyperfine for the terminal; FFmpeg on macOS.
+- Files open in the right app: text, code, data and settings files in Neovim, web pages in Firefox,
+  pictures, sound, video and PDFs in GNOME's viewers, some 440 types in all, so a newly installed app
+  doesn't take one over. An app you pick yourself in Files wins. On macOS, text and code files open in
+  Neovim, through a small Neovim app made in `~/Applications`; the rest stay with Apple's apps.
+- The "Welcome Disk" of a Focusrite Scarlett is no longer mounted or shown in Files and the dock.
+- The app grid has an Internet folder, and its folders take in new apps by their category.
 - `dot update` says when the Godot MCP toolkit has a release newer than the one these dotfiles pin.
 - Location services and automatic problem reports are off, and Coverflow Alt-Tab has a white
   background.
@@ -248,6 +259,14 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- The text in an open app folder is white again; a new Blur my Shell had turned it black.
+- Neovim is in the Development folder again, under the name its launcher has now.
+- Chromium's window buttons on Fedora are the size and distance apart they are in other windows.
+- `dot update` no longer warns that uv couldn't upgrade its tools when one was installed from a file
+  that's gone, names the Neovim plugins or tools that didn't update, and gives LM Studio, which it
+  opens to update its ROCm engine, the time it needs to close.
+- C#'s language server in Neovim stays on the last release for .NET 10, as newer ones don't install.
+- An app in `fedora/flatpaks.txt` that's already installed for the whole system isn't installed again.
 - C# can be debugged on an Apple Silicon Mac. In VSCodium, the C# extension unpacks its debugger,
   Samsung's arm64 netcoredbg, without its execute bit; `dot install` and `dot update` set it. In
   Neovim, Mason has only an Intel netcoredbg for a Mac, which one without Rosetta can't run, so
