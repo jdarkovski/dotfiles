@@ -126,7 +126,10 @@ ok "as yourself: carries on" bash -c "source '$REPO/tests/helpers.sh'; load ubun
   fresh_home
   stub batcat
   stub fdfind
-  PATH=$T/bin:/usr/bin:/bin
+  # only what it runs, as the machine the tests run on may have a bat or fd of its own in /usr/bin
+  mkdir -p "$T/tools"
+  for tool in ln mkdir readlink rm; do ln -sf "$(command -v "$tool")" "$T/tools/$tool"; done
+  PATH=$T/bin:$T/tools
   debian_names
   eq "bat" "$T/bin/batcat" "$(readlink "$HOME/.local/bin/bat")"
   eq "fd" "$T/bin/fdfind" "$(readlink "$HOME/.local/bin/fd")"
@@ -134,6 +137,12 @@ ok "as yourself: carries on" bash -c "source '$REPO/tests/helpers.sh'; load ubun
   rm -f "$T/bin/batcat" "$T/bin/fdfind" "$HOME/.local/bin/bat" "$HOME/.local/bin/fd"
   debian_names
   no "no batcat: no bat link" test -L "$HOME/.local/bin/bat"
+  # a bat that's already there by that name is left to it, beside batcat
+  : >"$T/tools/batcat"
+  : >"$T/tools/bat"
+  /bin/chmod +x "$T/tools/batcat" "$T/tools/bat"
+  debian_names
+  no "a real bat: no link" test -L "$HOME/.local/bin/bat"
 )
 # ghostty's terminal description, where the system doesn't know it
 (
