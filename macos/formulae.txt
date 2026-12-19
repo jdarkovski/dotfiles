@@ -20,8 +20,12 @@ ripgrep
 # terminal
 tmux
 btop
+fastfetch
+duf
+hyperfine
 
-# what fedora ships and macos doesn't: wget, and podman for containers, whose linux vm install makes
+# what fedora has and macos doesn't: ffmpeg, wget, and podman for containers, whose linux vm install makes
+ffmpeg
 wget
 podman
 
@@ -56,7 +60,9 @@ binwalk
 # the status bar that stands in for apple's menu bar; from the tap in taps.txt
 sketchybar
 
-# what the steps themselves use: app store installs, the default browser, and touch id for sudo in tmux
+# what the steps themselves use: app store installs, the default browser, the apps that open each
+# type of file, and touch id for sudo in tmux
 mas
 defaultbrowser
+duti
 pam-reattach

@@ -230,6 +230,90 @@ rm -f "$T/bin/uname" "$T/bin/git" "$T/bin/uvx"
   called "install-browser chromium"
 )
 
+# with chromium installed, playwright drives that one, and needs no browser of its own
+(
+  load macos
+  stub npx
+  stub claude 'if [[ "$*" == "mcp get playwright" ]]; then
+  [[ -e $T/removed ]] && exit 1
+  printf "playwright:\n  Args: -y @playwright/mcp@latest --browser chromium --isolated\n"
+elif [[ "$*" == *"remove"* ]]; then touch "$T/removed"; fi'
+  mkdir -p "$APPS/Chromium.app/Contents/MacOS"
+  printf '#!/bin/sh\n' >"$APPS/Chromium.app/Contents/MacOS/Chromium"
+  chmod +x "$APPS/Chromium.app/Contents/MacOS/Chromium"
+  claude_playwright "$T/none" >/dev/null
+  not_called "install-browser"
+  called "claude mcp remove --scope user playwright"
+  called "claude mcp add --scope user playwright -- npx -y @playwright/mcp@latest --browser chromium --isolated --executable-path $APPS/Chromium.app/Contents/MacOS/Chromium"
+  # one you set up yourself stays
+  stub claude 'printf "playwright:\n  Args: -y @playwright/mcp@latest --browser firefox\n"'
+  : >"$T/calls"
+  claude_playwright "$T/none" >/dev/null
+  not_called "mcp remove"
+  not_called "mcp add"
+  rm -rf "$APPS/Chromium.app"
+)
+
+# a flatpak installed for the whole system isn't installed again
+(
+  load fedora
+  stub flatpak 'case "$*" in
+  "remotes --user --columns=name") echo flathub ;;
+  *--user*Obsidian*) exit 1 ;;
+  "info "*Obsidian*) exit 0 ;;
+  info*) exit 1 ;;
+esac'
+  apps_flatpaks >/dev/null
+  called "flatpak install --user -y --noninteractive flathub io.missioncenter.MissionCenter com.spotify.Client org.prismlauncher.PrismLauncher com.heroicgameslauncher.hgl"
+)
+
+# macos: an app that opens files in neovim, and each type given to it once
+(
+  load macos
+  mkdir -p "$APPS/Ghostty.app"
+  # shellcheck disable=SC2034 # macos/apps.sh reads it
+  NEOVIM_APP=$T/Applications/Neovim.app FILE_TYPES_SET=$T/state/file-types LSREGISTER=lsregister
+  stub nvim
+  stub osacompile 'mkdir -p "$2/Contents/Resources"; : >"$2/Contents/Info.plist"'
+  for c in plutil codesign lsregister; do stub "$c"; done
+  stub duti '[[ $3 != .zig ]]'
+  : >"$T/calls"
+  neovim_app >/dev/null
+  ok "made" test -f "$NEOVIM_APP/Contents/Resources/dotfiles.applescript"
+  called "lsregister -f $NEOVIM_APP"
+  out=$(file_types 2>&1)
+  called "duti -s dev.dotfiles.neovim .json all"
+  ok "says what it couldn't set" grep -q "types of file: zig$" <<<"$out"
+  : >"$T/calls"
+  neovim_app
+  file_types >/dev/null 2>&1
+  not_called "osacompile"
+  not_called ".json all"
+  called "duti -s dev.dotfiles.neovim .zig all"
+  for t in html pdf png mp4; do no "$t isn't neovim's" grep -qx "$t" "$FILE_TYPES_SET"; done
+)
+
+# uv's tools are upgraded, but for one whose file is gone
+(
+  load fedora
+  mkdir -p "$T/uv/kept" "$T/uv/gone" "$T/uv/local"
+  echo 'requirements = [{ name = "kept" }]' >"$T/uv/kept/uv-receipt.toml"
+  printf '[tool]\nrequirements = [{ name = "gone", path = "%s/no.whl" }]\n' "$T" >"$T/uv/gone/uv-receipt.toml"
+  printf '[tool]\nrequirements = [{ name = "local", editable = "%s" }]\n' "$T" >"$T/uv/local/uv-receipt.toml"
+  stub uv '[[ "$*" != "tool dir" ]] || echo "$T/uv"'
+  uv_tools_update
+  called "uv tool upgrade kept local"
+)
+
+# neovim says which of its tools failed
+(
+  load fedora
+  stub nvim '[[ $* == *tools* ]] || exit 0; echo "jdtls, taplo" >"$DOT_FAILED"; exit 1'
+  out=$(neovim_update 2>&1)
+  ok "names them" grep -q "some of Neovim's language tools didn't update, so the versions you have stay: jdtls, taplo" <<<"$out"
+  no "not the plugins" grep -q "plugins didn't" <<<"$out"
+)
+
 # godot-nvim: a new ghostty window, as each os opens one
 mkdir -p "$T/proj"
 touch "$T/proj/project.godot"

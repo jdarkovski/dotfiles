@@ -1,16 +1,22 @@
-# macos/apps.sh: the apps homebrew has no cask for, firefox's policies, the default browser, podman's
-# linux vm, and the environment of apps started from the dock
+# macos/apps.sh: the apps homebrew has no cask for, firefox's policies, the default browser, the files
+# neovim opens, podman's linux vm, and the environment of apps started from the dock
 # shellcheck shell=bash
 
 # firefox reads its policies from this settings domain, outside the app, so they outlast its updates and
 # leave its signature whole
 FIREFOX_POLICIES=${FIREFOX_POLICIES:-/Library/Preferences/org.mozilla.firefox}
 GUI_ENV=dev.dotfiles.environment
+NEOVIM_APP=$HOME/Applications/Neovim.app
+NEOVIM_ID=dev.dotfiles.neovim
+FILE_TYPES_SET=$HOME/.local/state/dotfiles/file-types
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 apps_install() {
   apps_releases
   firefox_policies
   default_browser
+  neovim_app
+  file_types
   podman_machine
 }
 
@@ -25,6 +31,11 @@ apps_uninstall() {
     launchctl bootout "gui/$UID/$GUI_ENV" 2>/dev/null || true
     rm -f "$agent"
   fi
+  if [[ -d $NEOVIM_APP ]]; then
+    "$LSREGISTER" -u "$NEOVIM_APP" >/dev/null 2>&1 || true
+    rm -rf "$NEOVIM_APP"
+  fi
+  rm -f "$FILE_TYPES_SET"
 }
 
 # podman_machine: fedora's podman runs containers on its own kernel; on macos it needs a linux vm, made
@@ -138,6 +149,68 @@ default_browser() {
   say "making firefox the default browser"
   defaultbrowser firefox >/dev/null 2>&1 || true
   todo "confirm Firefox as the default browser in the dialog macOS shows"
+}
+
+# neovim_app: finder opens files with apps alone, and neovim is a command, so this is a small app that opens
+# them in neovim, in a ghostty window of its own; made again when the script here changes
+neovim_app() {
+  local script tmp stamp=$NEOVIM_APP/Contents/Resources/dotfiles.applescript
+  [[ -d $APPS/Ghostty.app ]] && have nvim || return 0
+  script=$(cat <<'APPLESCRIPT'
+property ghostty : "open -na Ghostty.app --args --quit-after-last-window-closed=true -e nvim"
+on run
+  do shell script ghostty
+end run
+on open theFiles
+  set fileArgs to ""
+  repeat with f in theFiles
+    set fileArgs to fileArgs & " " & quoted form of (POSIX path of f)
+  end repeat
+  do shell script (ghostty & " --" & fileArgs)
+end open
+APPLESCRIPT
+  )
+  [[ -f $stamp && $(<"$stamp") == "$script" ]] && return 0
+  say "making the app that opens files in neovim"
+  tmp=$(mktemp -d)
+  # the plist is changed after osacompile signs the app, so it's signed again
+  if osacompile -o "$tmp/Neovim.app" -e "$script" &&
+    plutil -replace CFBundleIdentifier -string "$NEOVIM_ID" "$tmp/Neovim.app/Contents/Info.plist" &&
+    plutil -replace LSUIElement -bool true "$tmp/Neovim.app/Contents/Info.plist" &&
+    plutil -replace CFBundleDocumentTypes -json \
+      '[{"CFBundleTypeName":"Text","CFBundleTypeRole":"Editor","LSHandlerRank":"Alternate","LSItemContentTypes":["public.data"]}]' \
+      "$tmp/Neovim.app/Contents/Info.plist" &&
+    printf '%s\n' "$script" >"$tmp/Neovim.app/Contents/Resources/dotfiles.applescript" &&
+    quiet codesign --force --sign - "$tmp/Neovim.app"; then
+    mkdir -p "${NEOVIM_APP%/*}"
+    rm -rf "$NEOVIM_APP"
+    mv "$tmp/Neovim.app" "$NEOVIM_APP"
+    "$LSREGISTER" -f "$NEOVIM_APP" || warn "macOS doesn't know the Neovim app yet; it will after you log in again"
+  else
+    warn "couldn't make the app that opens files in Neovim"
+  fi
+  rm -rf "$tmp"
+}
+
+# file_types: the extensions in file-types.txt opened by that app; each is set once, so your own pick stays
+file_types() {
+  local ext
+  local -a failed=() new=()
+  [[ -d $NEOVIM_APP ]] && have duti || return 0
+  for ext in $(list "$DOTFILES/macos/file-types.txt"); do
+    grep -qxF "$ext" "$FILE_TYPES_SET" 2>/dev/null || new+=("$ext")
+  done
+  ((${#new[@]})) || return 0
+  say "opening text and code files in neovim"
+  mkdir -p "${FILE_TYPES_SET%/*}"
+  for ext in "${new[@]}"; do
+    if duti -s "$NEOVIM_ID" ".$ext" all >/dev/null 2>&1; then
+      printf '%s\n' "$ext" >>"$FILE_TYPES_SET"
+    else
+      failed+=("$ext")
+    fi
+  done
+  ((${#failed[@]} == 0)) || warn "macOS didn't let Neovim open these types of file: ${failed[*]}"
 }
 
 # gui_env: apps started from the dock or finder find the same tools as the shell, and unity's cli sends

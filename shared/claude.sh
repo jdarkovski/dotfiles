@@ -23,7 +23,9 @@ claude_update() {
   claude_skills
   say "updating the tools claude's mcp servers use"
   cargo install --quiet bevy_brp_mcp </dev/null || warn "couldn't update bevy_brp_mcp"
-  quiet npx -y @playwright/mcp@latest install-browser chromium || warn "couldn't update playwright's chromium"
+  if [[ -z $(claude_chromium) ]]; then
+    quiet npx -y @playwright/mcp@latest install-browser chromium || warn "couldn't update playwright's chromium"
+  fi
   npx -y -p rea-agents@latest rea setup --skill-client claude_code --yes >/dev/null </dev/null || warn "couldn't update rea's skill"
   claude_blender update
   claude_servers
@@ -153,17 +155,47 @@ claude_servers() {
     claude_server blender_official -e BLENDER_MCP_HOST=127.0.0.1 -e BLENDER_MCP_PORT=9877 \
       -- "$HOME/.local/bin/blender-lab-mcp"
   fi
-  if ! compgen -G "$browsers/chromium-*" >/dev/null; then
-    say "installing chromium for playwright"
-    quiet npx -y @playwright/mcp@latest install-browser chromium || warn "couldn't install playwright's chromium"
-  fi
-  claude_server playwright -- npx -y @playwright/mcp@latest --browser chromium --isolated
+  claude_playwright "$browsers"
   claude_ghidra
   if ! claude mcp get rea >/dev/null 2>&1 </dev/null; then
     claude_server rea -e "GHIDRA_INSTALL_DIR=$HOME/.local/opt/ghidra" -e REA_ANALYSIS_PROVIDER=ghidra \
       -- npx -y -p rea-agents@latest rea mcp
     npx -y -p rea-agents@latest rea setup --skill-client claude_code --yes >/dev/null </dev/null || warn "couldn't set up rea's skill"
   fi
+}
+
+# claude_chromium: the chromium install puts there, if it's there: fedora's, or ungoogled-chromium on macos
+claude_chromium() {
+  local app=$APPS/Chromium.app/Contents/MacOS/Chromium
+  if [[ $(os_id) == macos ]]; then
+    if [[ -x $app ]]; then echo "$app"; fi
+  else
+    command -v chromium-browser || true
+  fi
+}
+
+# claude_playwright <playwright's browser folder>: the browser server, on the chromium that's installed.
+# playwright's own build is for a machine without one: each playwright release wants its own, so a new
+# release has none until the next dot update. the server earlier dotfiles added, on that build, is replaced
+claude_playwright() {
+  local chromium args old="-y @playwright/mcp@latest --browser chromium --isolated"
+  chromium=$(claude_chromium)
+  if [[ -z $chromium ]]; then
+    if ! compgen -G "$1/chromium-*" >/dev/null; then
+      say "installing chromium for playwright"
+      quiet npx -y @playwright/mcp@latest install-browser chromium || warn "couldn't install playwright's chromium"
+    fi
+    # shellcheck disable=SC2086 # the arguments are words
+    claude_server playwright -- npx $old
+    return
+  fi
+  args=$(claude mcp get playwright 2>/dev/null </dev/null | sed -n 's/^ *Args: //p') || args=""
+  if [[ $args == "$old" ]]; then
+    say "moving claude's playwright to the installed chromium"
+    claude mcp remove --scope user playwright >/dev/null 2>&1 </dev/null || warn "couldn't remove claude's playwright server"
+  fi
+  # shellcheck disable=SC2086
+  claude_server playwright -- npx $old --executable-path "$chromium"
 }
 
 # claude_godot_server: the godot mcp toolkit's server, at the release the editor plugin in projects is on

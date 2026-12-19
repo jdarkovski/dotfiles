@@ -6,7 +6,15 @@ blender
 godot
 unity-hub
 obs
+handbrake-app
+blockbench
+obsidian
+prismlauncher
+heroic
 firefox
+# chromium without google's services, as homebrew's own chromium is disabled; it's Chromium.app, which
+# claude's playwright drives (shared/claude.sh)
+ungoogled-chromium
 steam
 vesktop
 spotify

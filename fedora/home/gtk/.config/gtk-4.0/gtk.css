@@ -20,3 +20,9 @@ windowcontrols > button.maximize > image { background-color: #28c840; }
 windowcontrols:hover > button > image { color: rgb(0 0 0 / 60%); }
 
 windowcontrols > button:backdrop:not(:hover) > image { background-color: rgb(128 128 128 / 35%); }
+
+/* chromium draws its buttons from these rules too. unlike gtk 4's own windows it gives them the titlebutton
+   class, makes them as big as the default theme says, and puts 6px of its own between them; these bring them
+   to the size and spacing the other windows have */
+windowcontrols > button.titlebutton { margin: 0 1px 0 2px; }
+windowcontrols > button.titlebutton > image { min-width: 0; min-height: 0; }

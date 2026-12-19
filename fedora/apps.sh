@@ -47,7 +47,8 @@ apps_spotify() {
   flatpak override --user --nosocket=wayland --socket=x11 com.spotify.Client
 }
 
-# the apps in flatpaks.txt, from flathub, in your user installation
+# the apps in flatpaks.txt, from flathub, in your user installation; one installed for the whole system, as
+# gnome software does it, stays there
 apps_flatpaks() {
   local app
   local -a missing=()
@@ -56,19 +57,21 @@ apps_flatpaks() {
     flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
   fi
   for app in $(list "$DOTFILES/fedora/flatpaks.txt"); do
-    flatpak info --user "$app" >/dev/null 2>&1 || missing+=("$app")
+    flatpak info "$app" >/dev/null 2>&1 || missing+=("$app")
   done
   ((${#missing[@]})) || return 0
   say "installing ${missing[*]} from flathub"
   flatpak install --user -y --noninteractive flathub "${missing[@]}"
 }
 
-# vesktop and artcraft launcher, from the rpms on their github releases
+# vesktop, artcraft launcher and blockbench, from the rpms on their github releases
 apps_releases() {
   rpm_release Vencord/Vesktop '^vesktop-.*\.x86_64\.rpm$' vesktop ||
     todo "Vesktop didn't install; dot update tries again"
   rpm_release storytold/craft-launcher '^artcraft-launcher-.*-linux-x86_64\.rpm$' artcraft-launcher ||
     todo "ArtCraft Launcher didn't install; dot update tries again"
+  rpm_release JannisX11/blockbench '^Blockbench_[0-9.]+\.rpm$' Blockbench ||
+    todo "Blockbench didn't install; dot update tries again"
 }
 
 # rpm_release <owner/repo> <asset regex> <package>: installs the latest release's rpm unless it's installed

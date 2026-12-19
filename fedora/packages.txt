@@ -19,6 +19,9 @@ stow
 ghostty
 tmux
 btop
+fastfetch
+duf
+hyperfine
 xdg-terminal-exec
 
 # git
@@ -56,6 +59,8 @@ wl-clipboard
 
 # apps
 codium
+# firefox stays the default browser; claude's playwright drives this one (shared/claude.sh)
+chromium
 blender
 # what the blender skills' image scripts use (shared/claude-skills.txt)
 python3-opencv
@@ -64,6 +69,8 @@ python3-scipy
 python3-pillow
 unityhub
 obs-studio
+HandBrake-gui
+easyeffects
 gnome-tweaks
 gnome-extensions-app
 # what mission center reads per-process network use and hardware sensors with
@@ -81,6 +88,7 @@ gamemode
 gamescope
 protontricks
 protonplus
+lutris
 ntsync-autoload
 
 # claude's reverse-engineering server (rea) and its engines
