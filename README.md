@@ -105,6 +105,7 @@ Edit a list, then run `dot install`.
 | GNOME extension | `fedora/extensions.txt` |
 | The top bar's updates icon and its update window, on Fedora | `fedora/home/gnome/`; the window's steps and their names are `UPDATE_STEPS` in `fedora/steps.sh`. GNOME leaves it off on a release its `metadata.json` doesn't name: after moving to a new Fedora, add the GNOME version to `shell-version`, log out and in, and see that it works |
 | Drive that isn't mounted or shown | `fedora/hidden-drives.rules` |
+| App that install and update offer to close | `shared/open-apps.sh` |
 | App grid folder or order | `fedora/app-folders.txt` |
 | The app that opens a type of file | `fedora/home/gnome/.local/share/applications/mimeapps.list`, or on macOS `macos/file-types.txt`, the ones Neovim opens |
 | Keyboard shortcut, on Fedora | `fedora/shortcuts.txt` |

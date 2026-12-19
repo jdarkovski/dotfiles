@@ -30,6 +30,10 @@ All notable changes to this project are documented here. The format is based on
   Neovim, through a small Neovim app made in `~/Applications`; the rest stay with Apple's apps.
 - The "Welcome Disk" of a Focusrite Scarlett is no longer mounted or shown in Files and the dock.
 - The app grid has an Internet folder, and its folders take in new apps by their category.
+- `dot install` and `dot update`, and the update window, offer to close the apps some steps skip while
+  they're open: Steam, unless a game is running, Blender, Godot, Unity and LM Studio. They close as with
+  their own close button, so they can ask you to save; nothing is forced, and you can leave them open. On
+  Fedora, the end names the open apps, Firefox say, that still run the version from before.
 - `dot update` says when the Godot MCP toolkit has a release newer than the one these dotfiles pin.
 - Location services and automatic problem reports are off, and Coverflow Alt-Tab has a white
   background.

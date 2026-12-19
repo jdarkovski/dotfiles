@@ -91,6 +91,8 @@ class Window extends Adw.ApplicationWindow {
         this._stack = new Gtk.Stack({transition_type: Gtk.StackTransitionType.CROSSFADE, vexpand: true});
         this._stack.add_named(this._buildPassword(), 'password');
         this._stack.add_named(this._buildProgress(), 'progress');
+        this._apps = new Adw.Bin();
+        this._stack.add_named(this._apps, 'apps');
         this._result = new Adw.Bin();
         this._stack.add_named(this._result, 'result');
         const view = new Adw.ToolbarView({content: this._stack});
@@ -177,6 +179,10 @@ class Window extends Adw.ApplicationWindow {
         this._stack.visible_child_name = 'progress';
     }
 
+    show_progress_page() {
+        this._stack.visible_child_name = 'progress';
+    }
+
     add_line(line) {
         this.log.insert(this.log.get_end_iter(), `${line}\n`, -1);
         if (this.log.get_line_count() > LOG_LINES)
@@ -211,6 +217,10 @@ class Window extends Adw.ApplicationWindow {
             this._title.label = `Updating ${progress.current}`;
             this._bar.fraction = (progress.number - 1) / progress.total;
             this._count.label = `Step ${progress.number} of ${progress.total}`;
+        } else if (progress.closing) {
+            this._title.label = `Closing ${progress.closing}`;
+            this._bar.pulse();
+            this._count.label = 'Save your work if you’re asked to';
         } else {
             this._title.label = 'Getting Ready';
             this._bar.pulse();
@@ -257,6 +267,34 @@ class Window extends Adw.ApplicationWindow {
         this._answer = null;
         this._stack.visible_child_name = 'progress';
         answer(password);
+    }
+
+    // the apps some steps wait for, to close or to leave open
+    ask_apps(apps, again, answer) {
+        const choose = reply => {
+            this._stack.visible_child_name = 'progress';
+            answer(reply);
+        };
+        const one = apps.length === 1;
+        const group = new Adw.PreferencesGroup();
+        for (const app of apps)
+            group.add(new Adw.ActionRow({title: app, use_markup: false}));
+        const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 12});
+        box.append(group);
+        const close = pill(again ? 'Try Again' : 'Close and Continue', () => choose('close'), ['suggested-action']);
+        close.margin_top = 12;
+        box.append(close);
+        box.append(pill('Leave Open', () => choose('leave')));
+        this._apps.child = new Adw.StatusPage({
+            icon_name: 'dialog-question-symbolic',
+            title: GLib.markup_escape_text(again ? 'Still Open' : one ? `Close ${apps[0]}?` : 'Close These Apps?', -1),
+            description: again
+                ? `Look for a window asking you to save, and answer it. Then try again, or leave ${one ? 'it' : 'them'} open.`
+                : `Parts of the update are skipped while ${one ? 'it’s' : 'they’re'} open. You can save your work first.`,
+            child: new Adw.Clamp({maximum_size: 340, child: box}),
+        });
+        this._stack.visible_child_name = 'apps';
+        close.grab_focus();
     }
 
     show_result({icon, title, description, problems = [], todos = [], again, copy}) {
@@ -308,6 +346,7 @@ class Updater extends Adw.Application {
         this._running = false;
         this._asked = 0;
         this._connection = null;
+        this._question = null;
     }
 
     vfunc_startup() {
@@ -330,28 +369,34 @@ class Updater extends Adw.Application {
     }
 
     vfunc_shutdown() {
-        this._service?.stop();
+        this._services?.forEach(service => service.stop());
         GLib.unlink(this._socket);
+        GLib.unlink(this._appsSocket);
         GLib.rmdir(this._folder);
         super.vfunc_shutdown();
     }
 
-    // the socket askpass.py asks for the password on, in a folder only you can open
+    // the sockets askpass.py asks for the password and about open apps on, in a folder only you can open
     _listen() {
         this._folder = GLib.build_filenamev([RUNTIME, `dotfiles-updater-${new Gio.Credentials().get_unix_pid()}`]);
         GLib.mkdir_with_parents(this._folder, 0o700);
         this._socket = GLib.build_filenamev([this._folder, 'askpass']);
-        this._service = new Gio.SocketService();
-        this._service.add_address(Gio.UnixSocketAddress.new(this._socket),
-            Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT, null);
-        this._service.connect('incoming', (_service, connection) => {
-            if (this._running && !this._connection)
-                this._askPassword(connection);
-            else
-                connection.close(null);
-            return true;
+        this._appsSocket = GLib.build_filenamev([this._folder, 'apps']);
+        this._services = [[this._socket, connection => this._askPassword(connection)],
+            [this._appsSocket, connection => this._askApps(connection)]].map(([path, ask]) => {
+            const service = new Gio.SocketService();
+            service.add_address(Gio.UnixSocketAddress.new(path),
+                Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT, null);
+            service.connect('incoming', (_service, connection) => {
+                if (this._running && !this._connection && !this._question)
+                    ask(connection);
+                else
+                    connection.close(null);
+                return true;
+            });
+            service.start();
+            return service;
         });
-        this._service.start();
     }
 
     _askPassword(connection) {
@@ -364,6 +409,27 @@ class Updater extends Adw.Application {
             this._notifyPassword();
     }
 
+    _askApps(connection) {
+        const {apps} = this._read();
+        this._question = connection;
+        // past the password, so one asked for later begins again as a first
+        this._begun = true;
+        this._asked = 0;
+        // closed, the window has nobody to ask, so the apps stay open
+        if (!apps.length || !this._window.visible)
+            this._answerApps('leave');
+        else
+            this._window.ask_apps(apps, this._askedApps, reply => this._answerApps(reply));
+        this._askedApps = true;
+    }
+
+    _answerApps(reply) {
+        const connection = this._question;
+        this._question = null;
+        if (connection)
+            this._send(connection, new TextEncoder().encode(`${reply}\n`));
+    }
+
     _notifyPassword() {
         this._notify('Your password is needed', 'The update is waiting for it.');
     }
@@ -372,12 +438,16 @@ class Updater extends Adw.Application {
     _reply(bytes) {
         const connection = this._connection;
         this._connection = null;
+        this._send(connection, bytes);
+    }
+
+    _send(connection, bytes) {
         try {
             if (bytes)
                 connection.get_output_stream().write_all(bytes, null);
             connection.close(null);
         } catch (e) {
-            console.warn(`couldn't answer sudo: ${e.message}`);
+            console.warn(`couldn't answer the update: ${e.message}`);
         }
     }
 
@@ -394,6 +464,7 @@ class Updater extends Adw.Application {
         this._cancelled = false;
         this._asked = 0;
         this._begun = false;
+        this._askedApps = false;
         this._detail = '';
         this._installing = false;
         this._lastLine = '';
@@ -415,6 +486,7 @@ class Updater extends Adw.Application {
             launcher.set_cwd(GLib.get_home_dir());
             launcher.setenv('DOT_ASKPASS', GLib.build_filenamev([HERE, 'askpass.py']), true);
             launcher.setenv('DOT_ASKPASS_SOCKET', this._socket, true);
+            launcher.setenv('DOT_APPS_SOCKET', this._appsSocket, true);
             // nothing may wait for an answer in a terminal nobody sees
             launcher.setenv('GIT_TERMINAL_PROMPT', '0', true);
             launcher.setenv('GIT_SSH_COMMAND', 'ssh -o BatchMode=yes', true);
@@ -433,6 +505,7 @@ class Updater extends Adw.Application {
         this._running = false;
         if (this._connection)
             this._reply(null);
+        this._answerApps('leave');
         if (this._cancelled)
             this._window.destroy();
         else
@@ -535,6 +608,10 @@ class Updater extends Adw.Application {
         }
         if (this._running) {
             this._window.visible = false;
+            if (this._question) {
+                this._window.show_progress_page();
+                this._answerApps('leave');
+            }
             if (this._connection)
                 this._notifyPassword();
             return true;

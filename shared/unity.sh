@@ -175,7 +175,8 @@ unity_pref_del() {
 
 # unity_running: whether a unity editor is open; it names its process after its main thread, so it's
 # found by its path, which on macos is inside Unity.app
-unity_running() { pgrep -f '(/Editor/Unity|/Unity\.app/Contents/MacOS/Unity)( |$)' >/dev/null; }
+UNITY_PROCESS='(/Editor/Unity|/Unity\.app/Contents/MacOS/Unity)( |$)'
+unity_running() { pgrep -f "$UNITY_PROCESS" >/dev/null; }
 
 # unity_neovim: neovim as unity's script editor, through unity's neovim package (com.walcht.ide.neovim,
 # which unity-project adds), which opens it through x-terminal-emulator, so in the default terminal, as

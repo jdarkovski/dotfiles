@@ -6,6 +6,7 @@ export function parse(text) {
     const result = {
         window: false, steps: [], number: 0, total: 0, current: '',
         warnings: [], todos: [], error: '', finished: false,
+        apps: [], closing: '',
     };
     let planned = false;
     const now = () => result.steps.find(step => step.state === 'now');
@@ -23,6 +24,7 @@ export function parse(text) {
             // again from the top, as the scripts an update has just pulled do
             Object.assign(result, {
                 window: value === 'window', steps: [], warnings: [], todos: [], error: '', finished: false,
+                apps: [], closing: '',
             });
             planned = false;
             break;
@@ -52,6 +54,13 @@ export function parse(text) {
         case 'todo':
             if (!result.todos.includes(value))
                 result.todos.push(value);
+            break;
+        case 'apps':
+            // the open apps it asks about, and then the ones it waits for
+            result.apps = value.split('|').filter(app => app);
+            break;
+        case 'closing':
+            result.closing = value;
             break;
         case 'error':
             result.error = value;

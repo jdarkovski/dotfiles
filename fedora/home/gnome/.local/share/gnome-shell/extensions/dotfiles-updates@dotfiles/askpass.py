@@ -1,5 +1,8 @@
 #!/usr/bin/python3 -I
-"""askpass.py: what sudo runs for the password: asks the update window, over its socket, and prints it."""
+"""askpass.py: what sudo runs for the password: asks the update window, over its socket, and prints it.
+
+the question about open apps goes the same way, over a socket of its own (shared/open-apps.sh).
+"""
 import os
 import socket
 import sys

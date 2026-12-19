@@ -51,3 +51,16 @@ is being updated, how far along it is, and how it ended. `dot update` in a termi
 ## Left to the builder
 
 The names of the steps, the wording, and the spacing.
+
+## Added later: open apps
+
+Some steps skip an app that's open. After the password, the window names the ones that are and offers to
+close them, as `dot install` and `dot update` do in a terminal.
+
+- An app is closed as its own close button closes it, so it can offer to save. On Wayland only GNOME Shell
+  can do that to another program's window, so the extension does, over D-Bus. Nothing is killed: Blender,
+  Godot and Unity would lose unsaved work.
+- One that stays open is asked about again; leaving it open is always a choice, and what happens when the
+  window is closed. Steam isn't offered while a game runs.
+- The end names the open apps whose program file was replaced, Firefox among them: an update doesn't need
+  them closed, but the new version needs them opened again.

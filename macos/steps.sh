@@ -5,6 +5,7 @@ os_install() {
   system_first
   ask_questions
   keep_sudo
+  open_apps_ask
   set_hostname
   system_install
   apps_install
@@ -28,6 +29,7 @@ os_install() {
 # alone; a running bar only reads its config again
 os_update() {
   keep_sudo
+  open_apps_ask
   system_update
   apps_update
   link_home

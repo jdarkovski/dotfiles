@@ -4,6 +4,7 @@
 os_install() {
   ask_questions
   keep_sudo
+  open_apps_ask
   set_hostname
   system_install
   apps_install
@@ -19,6 +20,7 @@ os_install() {
   gnome_install
   gaming_install
   llm_install
+  open_apps_restart
 }
 
 # what an update runs, with the name the update window gives each
@@ -41,7 +43,9 @@ UPDATE_STEPS=(
 
 os_update() {
   keep_sudo
+  open_apps_ask
   run_steps "${UPDATE_STEPS[@]}"
+  open_apps_restart
 }
 
 os_uninstall() {

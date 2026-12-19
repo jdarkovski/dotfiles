@@ -29,6 +29,12 @@ const PROGRESS = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'dotfiles-up
 const UPDATER = 'dotfiles.Updater.desktop';
 const TITLES = {dotfiles: 'Dotfiles', packages: 'Fedora packages', flatpaks: 'Flatpaks'};
 
+// dot update asks gnome to close an app's windows through this, as no other program may (shared/open-apps.sh)
+const BUS_PATH = '/dotfiles/Updates';
+const BUS = `<node><interface name="dotfiles.Updates">
+  <method name="CloseWindows"><arg type="au" name="pids" direction="in"/></method>
+</interface></node>`;
+
 const LOGIN_DELAY = 30;
 const TICK = 10 * 60;
 
@@ -317,9 +323,33 @@ export default class DotfilesUpdates extends Extension {
     enable() {
         this._indicator = new Indicator();
         Main.panel.addToStatusArea(this.uuid, this._indicator);
+        this._bus = Gio.DBusExportedObject.wrapJSObject(BUS, this);
+        this._bus.export(Gio.DBus.session, BUS_PATH);
+    }
+
+    // what their close buttons do; a window that's still there is probably asking to save, so it's shown
+    CloseWindows(pids) {
+        const windows = () => global.get_window_actors().map(actor => actor.meta_window)
+            .filter(window => pids.includes(window.get_pid()));
+        windows().filter(window => !window.get_transient_for())
+            .forEach(window => window.delete(global.get_current_time()));
+        if (this._shower)
+            GLib.source_remove(this._shower);
+        this._shower = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
+            this._shower = null;
+            const [window] = windows();
+            if (window)
+                Main.activateWindow(window);
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     disable() {
+        this._bus?.unexport();
+        this._bus = null;
+        if (this._shower)
+            GLib.source_remove(this._shower);
+        this._shower = null;
         this._indicator?.destroy();
         this._indicator = null;
     }

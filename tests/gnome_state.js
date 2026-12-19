@@ -79,6 +79,11 @@ p = Progress.parse(lines(...begun, 'step|Snapshot', 'error|no good'));
 eq('an error', 'no good false Snapshot', `${p.error} ${p.finished} ${p.current}`);
 p = Progress.parse(lines('start|', 'step|Dotfiles', 'warn|old', ...begun));
 eq('started again', 'Dotfiles:now Snapshot:waiting Packages:waiting Apps:waiting 0', `${steps(p)} ${p.warnings.length}`);
+p = Progress.parse(lines('start|', 'step|Dotfiles', 'closing|Blender'));
+eq('waits for an app', 'Blender', p.closing);
+p = Progress.parse('start\twindow\nstep\tDotfiles\napps\tSteam|LM Studio\nclosing\tSteam\nclosing\t\n');
+eq('open apps', 'Steam,LM Studio', p.apps.join());
+eq('closed', '', p.closing);
 eq('a line half written', 'Dotfiles', Progress.parse('start\t\nstep\tDotfiles\nste').current);
 eq('a name half written', 'Dotfiles', Progress.parse('start\t\nstep\tDotfiles\nstep\tFedo').current);
 
