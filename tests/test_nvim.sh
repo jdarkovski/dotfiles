@@ -89,6 +89,15 @@ eq "linux does" "csharpier netcoredbg pyright typescript-language-server kotlin-
 pinned='local spec = dofile("'$REPO'/home/nvim/.config/nvim/lua/plugins/mason.lua") local opts = { ensure_installed = { "csharp-language-server" } } spec.opts(nil, opts) io.write(opts.ensure_installed[1][1], " ", opts.ensure_installed[1].version)'
 eq "c#'s server stays on the last for .net 10" "csharp-language-server 0.28.0" "$(probe desktop "$pinned")"
 
+# java's server is held while mason's list has the wrong build number for its newest, and no longer
+java() {
+  echo "package.loaded['mason-registry'] = { get_package = function() return { spec = { source = { id = 'pkg:generic/eclipse/eclipse.jdt.ls@$1', download = { { files = { ['jdtls.tar.gz'] = 'https://example.com/jdt-$2.tar.gz' } } } } } } end }"
+  echo 'local spec = dofile("'"$REPO"'/home/nvim/.config/nvim/lua/plugins/mason.lua") local opts = { ensure_installed = { "jdtls" } } spec.opts(nil, opts) local t = opts.ensure_installed[1] io.write(type(t) == "table" and t.version or "newest")'
+}
+eq "the wrong build number" v1.63.0 "$(probe desktop "$(java v1.64.0 202610191322)")"
+eq "the right one" newest "$(probe desktop "$(java v1.64.0 202612071418)")"
+eq "a later release" newest "$(probe desktop "$(java v1.65.0 202612181942)")"
+
 csharp='local spec = dofile("'$REPO'/home/nvim/.config/nvim/lua/plugins/csharp.lua")'
 eq "linux keeps mason's debugger" true "$(probe desktop "$(as linux) $csharp io.write(tostring(next(spec) == nil))")"
 eq "an intel mac does too" true "$(probe desktop "$(as mac-intel) $csharp io.write(tostring(next(spec) == nil))")"

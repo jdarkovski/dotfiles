@@ -270,6 +270,8 @@ All notable changes to this project are documented here. The format is based on
   that's gone, names the Neovim plugins or tools that didn't update, and gives LM Studio, which it
   opens to update its ROCm engine, the time it needs to close.
 - C#'s language server in Neovim stays on the last release for .NET 10, as newer ones don't install.
+- Java's language server in Neovim stays on 1.63 while Mason's list has a wrong download for 1.64, so
+  `dot update` no longer warns about it.
 - An app in `fedora/flatpaks.txt` that's already installed for the whole system isn't installed again.
 - C# can be debugged on an Apple Silicon Mac. In VSCodium, the C# extension unpacks its debugger,
   Samsung's arm64 netcoredbg, without its execute bit; `dot install` and `dot update` set it. In

@@ -22,8 +22,15 @@ return {
     end
     -- c#'s language server needs .net 11 from 0.29 on, and these dotfiles have .net 10, so it stays on the
     -- last one for that
+    local held = { ["csharp-language-server"] = "0.28.0" }
+    -- mason's list names java's 1.64.0 with the build number of 1.63.0, a file that doesn't exist, so it
+    -- stays on 1.63.0 for as long as the list does
+    local listed, jdtls = pcall(function() return require("mason-registry").get_package("jdtls").spec.source end)
+    if listed and jdtls.id:find("@v1.64.0", 1, true) and vim.inspect(jdtls):find("202610191322", 1, true) then
+      held.jdtls = "v1.63.0"
+    end
     for i, tool in ipairs(opts.ensure_installed) do
-      if tool == "csharp-language-server" then opts.ensure_installed[i] = { tool, version = "0.28.0" } end
+      if held[tool] then opts.ensure_installed[i] = { tool, version = held[tool] } end
     end
     -- mason has only an intel netcoredbg for a mac, which an apple silicon one can't run; c#'s debugger
     -- there is the netcoredbg command the vscodium step makes (lua/plugins/csharp.lua)
