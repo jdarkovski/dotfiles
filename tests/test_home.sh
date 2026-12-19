@@ -3,6 +3,8 @@
 # shellcheck shell=bash
 # shellcheck source=helpers.sh
 source "$(dirname "$0")/helpers.sh"
+# the owner's computer, where CLAUDE.md is linked
+export DOT_YOURS=yes
 fresh_home() {
   rm -rf "$HOME"
   mkdir -p "$HOME"

@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- One line in a terminal sets up a new computer, on Fedora, macOS and Ubuntu Server alike, with no fork and
+  nothing to install first. The GitHub sign-in can be skipped.
 - Modules, on Fedora and macOS: Desktop look, Programming, Game dev, Gaming, Creative, Claude Code, Local
   AI and Social. `dot install` asks which you want the first time, and the essentials (the terminal, git,
   Neovim, Firefox) are always there. Game dev and Claude Code turn on Programming, which they need.
@@ -215,6 +217,8 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- The owner's instructions for Claude, `CLAUDE.md`, are set up only where gh is signed in as the owner of the
+  repository the dotfiles came from. Where they're set up already, they stay.
 - On Fedora, Godot is the Godot project's own newest stable release, in `~/.local/bin/godot`,
   checked against the checksum GitHub publishes, with its launcher, icon and project file type, in
   place of Fedora's package, which falls behind (Fedora 45 stays on 4.7.1 while Godot is on 4.8).

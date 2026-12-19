@@ -19,7 +19,7 @@ eq "fedora update" "modules_first keep_sudo open_apps_ask system_before_update s
 eq "fedora uninstall" "unlink_home gnome_uninstall gaming_uninstall apps_uninstall neovim_uninstall godot_uninstall unity_uninstall " "$(order fedora os_uninstall)"
 ok "fedora's note survives" grep -q "the packages, Flatpaks and repos install added" <<<"$(load fedora && os_uninstall_notes)"
 
-for f in lib.sh install.sh update.sh uninstall.sh modules.sh bin/dot; do ok "bash 3.2 parses $f" /bin/bash -n "$REPO/$f"; done
+for f in lib.sh install.sh update.sh uninstall.sh modules.sh get.sh bin/dot; do ok "bash 3.2 parses $f" /bin/bash -n "$REPO/$f"; done
 for f in install.sh update.sh uninstall.sh modules.sh; do
   ok "$f starts by finding a new enough bash" grep -qx 'need_bash "$@"' "$REPO/$f"
   no "$f names no os" grep -qE 'fedora|macos' <(grep -v '^#' "$REPO/$f" | grep -v 'die ')
@@ -58,7 +58,8 @@ eq "macos update" "modules_first keep_sudo open_apps_ask system_update apps_upda
 eq "macos uninstall" "unlink_home apps_uninstall bar_uninstall neovim_uninstall vscodium_uninstall godot_uninstall unity_uninstall " "$(order macos os_uninstall)"
 ok "macos says what uninstall leaves" grep -q "Homebrew" <<<"$(load macos && os_uninstall_notes)"
 
-ok "readme has the mac's steps" grep -q 'brew install gh' "$REPO/README.md"
+ok "the readme's one line" grep -qF "raw.githubusercontent.com/$(sed -n 's/^REPO=//p' "$REPO/get.sh")/main/get.sh" "$REPO/README.md"
+ok "the readme says what a mac needs first" grep -q 'sign in to the App Store first' "$REPO/README.md"
 no "readme no longer says not yet for macos" grep -q '| macOS | Not yet |' "$REPO/README.md"
 ok "the reference lists the mac's lists" grep -q 'macos/defaults.txt' "$REPO/docs/reference.md"
 ok "the reference has the mac's bar" grep -q '^| Bar, on macOS |' "$REPO/docs/reference.md"
@@ -70,8 +71,6 @@ ok "changelog says macos" grep -q 'macOS' <(sed -n '/^## \[Unreleased\]/,/^## \[
 eq "ubuntu install" "not_root keep_sudo system_install tools_install link_home shell_install neovim_install neovim_parsers " "$(NEOVIM_CMD=true order ubuntu os_install)"
 eq "ubuntu update" "not_root keep_sudo system_update tools_update link_home shell_update neovim_update neovim_parsers " "$(NEOVIM_CMD=true order ubuntu os_update)"
 eq "ubuntu uninstall" "not_root unlink_home neovim_uninstall " "$(order ubuntu os_uninstall)"
-ok "readme has ubuntu's steps" grep -q 'sudo apt-get install -y git' "$REPO/README.md"
-ok "readme clones over https on ubuntu, with no sign-in" grep -qF 'git clone https://github.com/<your-account>/dotfiles ~/dotfiles' "$REPO/README.md"
 no "readme no longer says not yet for ubuntu" grep -q 'Ubuntu Server.*Not yet' "$REPO/README.md"
 ok "the reference lists ubuntu's lists" grep -q 'ubuntu/tools.txt' "$REPO/docs/reference.md"
 ok "the readme's pictures are there" bash -c 'cd "$1" && grep -oE "docs/images/[a-z]+\.webp" README.md | xargs ls >/dev/null' _ "$REPO"

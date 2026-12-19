@@ -29,50 +29,18 @@ The [reference](docs/reference.md) lists every app and setting.
 
 ## Install
 
-Fork this repository first, as your machines follow your copy, and put your GitHub name in place of
-`<your-account>`. `home/claude/.claude/CLAUDE.md` holds my own instructions for Claude: replace them with
-yours.
-
-**Fedora**
+One line, in a terminal, on Fedora, macOS or Ubuntu Server:
 
 ```sh
-sudo dnf install -y git gh
-gh auth login --web --git-protocol https --scopes admin:public_key,admin:ssh_signing_key
-gh repo clone <your-account>/dotfiles ~/dotfiles
-~/dotfiles/install.sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/jdarkovski/dotfiles/main/get.sh)"
 ```
 
-<details>
-<summary><b>macOS</b></summary>
+On a Mac, sign in to the App Store first, so Xcode can install.
 
-Sign in to the App Store first, so Xcode can install.
-
-```sh
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-eval "$(/opt/homebrew/bin/brew shellenv)"
-brew install gh
-gh auth login --web --git-protocol https --scopes admin:public_key,admin:ssh_signing_key
-gh repo clone <your-account>/dotfiles ~/dotfiles
-~/dotfiles/install.sh
-```
-
-</details>
-
-<details>
-<summary><b>Ubuntu Server</b></summary>
-
-Run this as yourself, not as root.
-
-```sh
-sudo apt-get install -y git
-git clone https://github.com/<your-account>/dotfiles ~/dotfiles
-~/dotfiles/install.sh
-```
-
-</details>
-
-On Fedora and macOS it first asks which [modules](#modules) you want. It ends with a list of what's left for
-you, such as logging out and back in. Running it again only does what's missing.
+It downloads the dotfiles to `~/dotfiles` and sets everything up. On Fedora and macOS it first asks which
+[modules](#modules) you want, then the computer's name, and whether to sign in to GitHub, which sets up git and
+an SSH key. It ends with a list of what's left for you, such as logging out and back in. Running the line again
+only does what's missing.
 
 ## Modules
 
@@ -111,6 +79,11 @@ Each update on Fedora starts with a snapshot of `/`. To undo one, find its numbe
 `sudo snapper -c root list`, then run `sudo snapper -c root undochange <number>..0`.
 
 ## Make it yours
+
+As it is, `dot update` brings you whatever changes here. To have your own copy, fork this repository, put your
+fork's name in `get.sh` and in the line above, and run that line on each computer. `home/claude/.claude/CLAUDE.md`
+is how I like Claude to work, and is set up only where you're signed in to GitHub as the repository's owner: in
+your fork, replace it with yours.
 
 Edit a list, then run `dot install`:
 

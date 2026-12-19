@@ -6,15 +6,17 @@
 # each takes its default
 # shellcheck disable=SC2034 # the git step reads them
 ask_questions() {
-  local local_git=$HOME/.config/git/local status profile name email id login
+  local local_git=$HOME/.config/git/local status profile name email id login reply
   ask NEW_HOSTNAME "Computer name" "$(current_hostname)"
 
   if have gh && tty_ok; then
     status=$(gh auth status --hostname github.com 2>&1) || status=""
     if [[ -z $status ]]; then
-      say "signing gh in to github"
-      gh auth login --hostname github.com --git-protocol https --web --skip-ssh-key \
-        --scopes admin:public_key,admin:ssh_signing_key </dev/tty || warn "gh isn't signed in"
+      ask reply "Sign in to GitHub, in your browser? It sets up git and your SSH key. y or n" y
+      if [[ $reply == [yY]* ]]; then
+        gh auth login --hostname github.com --git-protocol https --web --skip-ssh-key \
+          --scopes admin:public_key,admin:ssh_signing_key </dev/tty || warn "gh isn't signed in"
+      fi
     elif [[ $status != *admin:public_key* || $status != *admin:ssh_signing_key* ]]; then
       say "letting gh add your ssh key to github"
       gh auth refresh --hostname github.com -s admin:public_key,admin:ssh_signing_key </dev/tty ||

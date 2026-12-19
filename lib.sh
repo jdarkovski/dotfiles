@@ -276,9 +276,31 @@ packages_off() {
   done <<<"$(list_off "$DOTFILES/shared/home-modules.txt")"
 }
 
-# package_files <root> <pkg>: every file a package links, relative to home; finder's .DS_Store isn't one
+# package_files <root> <pkg>: every file a package links, relative to home; finder's .DS_Store isn't one, nor is
+# the owner's CLAUDE.md on someone else's computer
 package_files() {
-  (cd "$1/$2" && find . \( -type f -o -type l \) ! -name .DS_Store | sed 's|^\./||')
+  (cd "$1/$2" && find . \( -type f -o -type l \) ! -name .DS_Store | sed 's|^\./||') |
+    if yours; then cat; else awk '$0 != ".claude/CLAUDE.md"'; fi
+}
+
+# yours: true when the repo these dotfiles came from is your own, as whoever gh is signed in as owns it. its
+# CLAUDE.md is how its owner wants claude to work, so it's linked only then; one that's linked already stays
+# so, with no need to ask. link_home and unlink_home ask first, and the answer holds from then on
+yours() {
+  local file=$HOME/.claude/CLAUDE.md origin owner login
+  if [[ -z ${DOT_YOURS:-} ]]; then
+    DOT_YOURS=no
+    if [[ -L $file && $(link_dest "$file") == "$DOTFILES"/* ]]; then
+      DOT_YOURS=yes
+    elif have gh && origin=$(git -C "$DOTFILES" remote get-url origin 2>/dev/null) && [[ $origin == *github.com[:/]*/* ]]; then
+      owner=${origin#*github.com[:/]}
+      login=$(gh api user --jq .login 2>/dev/null </dev/null) || login=""
+      if [[ -n $login && $(tr '[:upper:]' '[:lower:]' <<<"$login") == "$(tr '[:upper:]' '[:lower:]' <<<"${owner%%/*}")" ]]; then
+        DOT_YOURS=yes
+      fi
+    fi
+  fi
+  [[ $DOT_YOURS == yes ]]
 }
 
 # package_dirs <root> <pkg>: every folder a package's files sit in, relative to home
@@ -326,8 +348,9 @@ prune_links() {
 # link_home: links every package of every root into ~, moving anything in the way to <file>.bak first
 link_home() {
   local root pkg rel target bak foreign=""
-  local -a roots pkgs
+  local -a roots pkgs ignore=(--ignore='\.DS_Store')
   mapfile -t roots < <(home_roots)
+  yours || ignore+=(--ignore='\.claude/CLAUDE\.md')
   prune_links
   # a folder linked in from elsewhere, like another dotfiles setup, would have its files moved aside in
   # that other tree before stow refuses it, so stop before anything moves, and name every such folder
@@ -363,7 +386,7 @@ link_home() {
   for root in "${roots[@]}"; do
     mapfile -t pkgs < <(packages "$root")
     ((${#pkgs[@]})) || continue
-    stow --no-folding --restow --ignore='\.DS_Store' -d "$root" -t "$HOME" "${pkgs[@]}"
+    stow --no-folding --restow "${ignore[@]}" -d "$root" -t "$HOME" "${pkgs[@]}"
   done
   mkdir -p "$HOME/.local/bin"
   ln -sfn "$DOTFILES/bin/dot" "$HOME/.local/bin/dot"
@@ -430,6 +453,7 @@ run_steps() {
 
 # unlink_home: removes the links and puts the .bak files back
 unlink_home() {
+  yours || true
   unlink_packages packages
   if [[ -L $HOME/.local/bin/dot ]]; then rm -f "$HOME/.local/bin/dot"; fi
 }

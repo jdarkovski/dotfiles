@@ -4,8 +4,12 @@ Everything these dotfiles set up, and where to change it. The [README](../README
 
 ## What install asks
 
+The line in the README runs `get.sh`, which installs git (with Homebrew on a Mac, and with gh on Fedora),
+downloads the dotfiles to `~/dotfiles` and runs `install.sh`. If `~/dotfiles` is a copy already it's updated, and
+if it's anything else `get.sh` stops.
+
 On Fedora and macOS, install asks which [modules](#modules) you want, the computer's name and your sudo
-password. The rest comes from your GitHub sign-in:
+password, and offers to sign you in to GitHub. The rest comes from that sign-in:
 
 - git's name and email, from your GitHub profile (the no-reply address if your email is private)
 - an SSH key, added to GitHub for login and commit signing
@@ -69,7 +73,8 @@ Proton-GE, gdscript-formatter and Blender's MCP add-ons.
 | LLMs | LM Studio in the Development folder, `lms` on the PATH, Developer Mode and its resource monitor, and no models downloaded; on AMD GPUs, Fedora's ROCm, and LM Studio's ROCm engine beside its default Vulkan one. On macOS, LM Studio from Homebrew's cask, with the same settings |
 | Claude Code | Settings (compacting at about 467k tokens, Alt+S for Send now, no error reports or surveys, no session links in commits or pull requests), plugins, a `unity-workflow` skill, the cc-blender-skill pack of 30 Blender skills, language servers, and MCP servers for GitHub, Godot (on the release its editor plugin is on, its tools allowed), Unity, Bevy, Blender (the community MCP for Blender and Blender Lab's official one), Playwright, on the Chromium these dotfiles install, and REA; and these dotfiles' own plugins, in `claude/`: `godot`, with GDScript code intelligence from Godot's own language server, `gdscript-formatter` and Godot's parse check after each of Claude's edits, and a `godot-workflow` skill; and `repo`, for professional repositories: `/repo:new` sets one up (the stack's start, git hooks and `tools/check` that hold its rules, the documents, and after one yes the GitHub repository and its settings), `/repo:adopt` brings an existing one in, `/repo:work` and `/repo:release` keep it on its rules (feature branches, conventional commits, a hand-written changelog, semver releases), and a guard keeps session links out of commits and pull requests |
 
-`home/claude/.claude/CLAUDE.md` is my own; replace it with yours.
+`home/claude/.claude/CLAUDE.md` is my own, and is linked only where gh is signed in as the owner of the repo the
+dotfiles came from; in a fork, replace it with yours.
 
 ## Changing things
 
