@@ -142,16 +142,21 @@ login_shell "a login shell"
 begin "neovim"
 user 'nvim --headless +qa' >"$log" 2>&1
 [[ ! -s $log ]] || wrong "neovim complained as it started"
-user 'nvim --headless "+checkhealth" "+w! /tmp/health" +qa' >>"$log" 2>&1
+# from neovim 0.13 on, the report is written in the background, and has its file type once it's done
+health_done='"+lua vim.wait(120000, function() return vim.bo.filetype == [[checkhealth]] end, 100)"'
+user "nvim --headless +checkhealth $health_done '+w! /tmp/health' +qa" >>"$log" 2>&1
 root 'cat /tmp/health' >"$logs/health.txt"
+grep -q '^vim\.' "$logs/health.txt" || wrong "checkhealth's report is empty"
 # lazy's one error is luarocks, which no plugin here needs, and snacks' are its image and trash tools and
 # the parts of it that wait for a screen; a desktop's report has the same. any other is a failure, the
-# terminal's among them, which is how ghostty's terminal description is checked
+# terminal's among them, which is how ghostty's terminal description is checked; but for the graphics
+# protocol, which neovim asks a terminal about and there's none here
 errors=$(awk '/^=+$/ { head = 1; next } head { section = $1; sub(/:$/, "", section); head = 0 }
+  /ERROR Graphics protocol: not supported/ { next }
   /ERROR/ && section != "lazy" && section != "snacks" { print section ": " $0 }' "$logs/health.txt")
 [[ -z $errors ]] || wrong "checkhealth has errors (all of it is in $logs/health.txt): $errors"
 # that report has only what neovim loads as it starts; treesitter and mason are loaded and asked by name
-user 'nvim --headless "+Lazy! load mason.nvim nvim-treesitter" "+checkhealth mason nvim-treesitter" "+w! /tmp/health-tools" +qa' >>"$log" 2>&1
+user "nvim --headless '+Lazy! load mason.nvim nvim-treesitter' '+checkhealth mason nvim-treesitter' $health_done '+w! /tmp/health-tools' +qa" >>"$log" 2>&1
 root 'cat /tmp/health-tools' >"$logs/health-tools.txt"
 for section in nvim-treesitter mason; do
   grep -q "^$section:" "$logs/health-tools.txt" || wrong "$section's health wasn't run"
