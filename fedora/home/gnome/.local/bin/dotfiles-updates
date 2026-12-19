@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# dotfiles-updates: what dot update would bring, for the icon in gnome's top bar, which shows the file
+# this writes, ~/.cache/dotfiles-updates/state.json. nothing here asks for a password
+#   check [--refresh]  looks for new commits, packages and flatpaks; --refresh has dnf download its
+#                      repos' lists again, where it otherwise takes ones a few hours old
+#   local              the version, and whether an update was fetched already, with no network
+#   run                dot update, in a terminal that then waits for enter
+set -euo pipefail
+
+root=$(git -C "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" rev-parse --show-toplevel)
+state=${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-updates/state.json
+
+repo() { git -C "$root" "$@"; }
+
+# incoming: the dotfiles' own update as a json list: one, however many commits were fetched and not
+# pulled, or none
+incoming() {
+  local behind
+  behind=$(repo rev-list --count 'HEAD..@{upstream}' 2>/dev/null) || return 1
+  if ((behind)); then echo '["dotfiles"]'; else echo '[]'; fi
+}
+
+# the three things a check asks: each prints a json list, or fails
+dotfiles() {
+  GIT_TERMINAL_PROMPT=0 GIT_ASKPASS='' GIT_SSH_COMMAND='ssh -o BatchMode=yes' timeout 120 git -C "$root" fetch -q || return 1
+  incoming
+}
+# a repo that can't be reached fails the check, where dnf would skip it and say nothing waits there;
+# -y takes the repos' signing keys, into your own cache; a package in two architectures counts once, and
+# its version is the program's own, without fedora's epoch and build
+packages() {
+  timeout 600 dnf -y "${refresh[@]}" --setopt='*.skip_if_unavailable=0' check-upgrade --json |
+    jq -e '[.upgrades[]? | "\(.name) \(.evr | sub("^[0-9]+:"; "") | sub("-[^-]*$"; ""))"] | unique'
+}
+# only yours, as dot update updates only those
+flatpaks() {
+  timeout 120 flatpak remote-ls --user --updates --columns=name,application |
+    jq -R 'split("\t") | map(select(. != "")) | .[0] // empty' | jq -s .
+}
+
+# changelog: its page on github, which has the new commits' entries too, or else the file here
+changelog() {
+  local url branch
+  url=$(repo remote get-url origin 2>/dev/null) || url=""
+  if [[ $url =~ github\.com[:/]([^/]+/[^/]+)$ ]]; then
+    branch=$(repo rev-parse --abbrev-ref '@{upstream}' 2>/dev/null) || branch=origin/main
+    echo "https://github.com/${BASH_REMATCH[1]%.git}/blob/${branch#*/}/CHANGELOG.md"
+  else
+    echo "file://$root/CHANGELOG.md"
+  fi
+}
+
+# git_facts: the version, which is the last release, and where the changelog is
+git_facts() {
+  local version
+  version=$(repo describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null) || version=""
+  new=$(jq --arg version "${version#v}" --arg changelog "$(changelog)" \
+    '. + {version: $version, changelog: $changelog}' <<<"$new")
+}
+
+# ask <name>: one of the three; when it fails, what it last said stays, with the time it said it
+ask() {
+  local items
+  if items=$("$1" 2>/dev/null </dev/null) && [[ -n $items ]]; then
+    new=$(jq --arg name "$1" --argjson items "$items" \
+      '.[$name] = {checked: (now | floor), ok: true, items: $items}' <<<"$new")
+  else
+    new=$(jq --arg name "$1" '.[$name] = {checked: null, items: []} + (.[$name] // {}) + {ok: false}' <<<"$new")
+  fi
+}
+
+# save: the state, put in place whole, as the icon may be reading it
+save() {
+  printf '%s\n' "$new" >"$state.$$"
+  mv -f "$state.$$" "$state"
+}
+
+mkdir -p "$(dirname "$state")"
+new=$(jq -e 'objects' "$state" 2>/dev/null) || new="{}"
+refresh=()
+
+case ${1:-} in
+  check)
+    if [[ ${2:-} == --refresh ]]; then refresh=(--refresh); fi
+    ask dotfiles
+    ask packages
+    ask flatpaks
+    git_facts
+    new=$(jq '.attempted = (now | floor)' <<<"$new")
+    save
+    ;;
+  local)
+    git_facts
+    if items=$(incoming); then
+      new=$(jq --argjson items "$items" 'if .dotfiles.checked then .dotfiles.items = $items else . end' <<<"$new")
+    fi
+    save
+    ;;
+  run)
+    # ctrl+c stops the update and leaves the window, with what it said
+    trap : INT
+    "$root/bin/dot" update || printf '\n\033[1;31mdot update stopped before the end\033[0m\n'
+    read -r -p $'\nPress Enter to close this window ' || true
+    ;;
+  *)
+    echo "usage: dotfiles-updates check [--refresh] | local | run" >&2
+    exit 2
+    ;;
+esac

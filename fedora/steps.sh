@@ -41,6 +41,7 @@ os_update() {
 os_uninstall() {
   say "removing the links"
   unlink_home
+  gnome_uninstall
   gaming_uninstall
   apps_uninstall
   neovim_uninstall

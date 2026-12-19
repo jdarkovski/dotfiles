@@ -295,6 +295,19 @@ pull_dotfiles() {
   fi
 }
 
+# update_mark: a file with this script's pid, there until it ends, so the icon in gnome's top bar knows an
+# update is running; starting again as the new script keeps the pid and the file, and an update beside one
+# that's still running leaves that one's be
+update_mark() {
+  local pid=""
+  [[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR ]] || return 0
+  UPDATE_MARK=$XDG_RUNTIME_DIR/dotfiles-update.pid
+  if [[ -f $UPDATE_MARK ]]; then pid=$(<"$UPDATE_MARK"); fi
+  if [[ -n $pid && $pid != "$$" ]] && kill -0 "$pid" 2>/dev/null; then return 0; fi
+  echo "$$" >"$UPDATE_MARK"
+  trap 'rm -f "$UPDATE_MARK"' EXIT
+}
+
 # unlink_home: removes the links and puts the .bak files back
 unlink_home() {
   local root pkg rel target

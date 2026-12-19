@@ -1,0 +1,6 @@
+{
+  "uuid": "dotfiles-updates@dotfiles",
+  "name": "Dotfiles Updates",
+  "description": "What dot update would bring, the dotfiles' version, and a button to update",
+  "shell-version": ["51"]
+}

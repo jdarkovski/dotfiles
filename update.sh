@@ -6,6 +6,7 @@ need_bash "$@"
 
 os=$(os_id)
 [[ -f $DOTFILES/$os/steps.sh ]] || die "these dotfiles support Fedora, macOS and Ubuntu Server"
+update_mark
 pull_dotfiles "$@"
 load_steps "$os"
 

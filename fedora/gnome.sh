@@ -31,6 +31,29 @@ gnome_update() {
   for uuid in "${EGO_EXTENSIONS[@]}"; do ego_install "$uuid" || true; done
 }
 
+# gnome_uninstall: these dotfiles' own extension off, with the empty folder its links leave, which gnome
+# would warn about, and what its last check found; the other extensions stay
+gnome_uninstall() {
+  local uuid=dotfiles-updates@dotfiles item
+  local -a on=() keep=()
+  if [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]] && have gsettings; then
+    mapfile -t on < <(gnome_enabled)
+    for item in "${on[@]}"; do [[ $item == "$uuid" ]] || keep+=("$item"); done
+    if ((${#keep[@]} < ${#on[@]})); then
+      gsettings set org.gnome.shell enabled-extensions "$(strv "${keep[@]}")"
+    fi
+  fi
+  rmdir "$HOME/.local/share/gnome-shell/extensions/$uuid" 2>/dev/null || true
+  rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-updates"
+}
+
+# gnome_enabled: the extensions that are on, one a line
+gnome_enabled() {
+  local current
+  current=$(gsettings get org.gnome.shell enabled-extensions)
+  tr -d "[]' " <<<"${current#@as }" | tr , '\n' | sed '/^$/d'
+}
+
 # every line of gsettings.txt, set where it differs; a schema gnome doesn't know yet waits for a re-login
 gnome_settings() {
   local schema key value dir
@@ -133,9 +156,7 @@ gnome_extensions() {
   local current uuid have list=""
   local -a on=()
   local changed=0
-  current=$(gsettings get org.gnome.shell enabled-extensions)
-  current=${current#@as }
-  mapfile -t on < <(tr -d "[]' " <<<"$current" | tr , '\n' | sed '/^$/d')
+  mapfile -t on < <(gnome_enabled)
   for uuid in $(list "$DOTFILES/fedora/extensions.txt"); do
     have=0
     for current in "${on[@]}"; do [[ $current == "$uuid" ]] && have=1; done

@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- An icon in GNOME's top bar, on Fedora, with how many updates wait. Its menu has the dotfiles'
+  version, whether they have an update, the Fedora packages and Flatpaks that do, Update now, which
+  runs `dot update` in Ghostty, Check again, and What's new, this changelog. It checks after login,
+  every four hours and after each update, without a password, and keeps the last result while
+  offline. `dot install` turns it on, from the next login.
 - `dot update` says when the Godot MCP toolkit has a release newer than the one these dotfiles pin.
 - Location services and automatic problem reports are off, and Coverflow Alt-Tab has a white
   background.
