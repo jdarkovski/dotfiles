@@ -44,7 +44,19 @@ eq "stale lib restarts" restarted "$("$T/old.sh")"
 mkdir -p "$T/ds/pkg/.config"
 touch "$T/ds/pkg/.DS_Store" "$T/ds/pkg/.config/.DS_Store" "$T/ds/pkg/.config/real"
 eq "no .DS_Store among a package's files" ".config/real" "$(package_files "$T/ds" pkg)"
-eq "stow told to leave it too" 2 "$(grep -c "stow .*--ignore='\\\\.DS_Store'" "$REPO/lib.sh")"
+eq "stow told to leave it too" 2 "$(grep -c -e "stow .*--ignore='\\\\.DS_Store'" -e "ignore=(--ignore='\\\\.DS_Store')" "$REPO/lib.sh")"
 if [[ $(uname -s) == Darwin ]]; then
   [[ :$PATH: == *:/opt/homebrew/opt/dotnet@10/bin:* ]] || fail "the steps find homebrew's .net 10"
 fi
+
+# an answer typed at a terminal reaches whoever asked, whatever the name of the variable it goes in
+cat >"$T/ask.sh" <<EOF2
+set -euo pipefail
+source "$REPO/lib.sh"
+question() { local \$1; ask "\$1" "Well" n; echo "got \${!1}"; }
+question "\$1"
+EOF2
+for var in reply name answer REPLY; do
+  ok "typed into $var" grep -qx 'got y' <<<"$(python3 "$REPO/tests/type.py" 'y\n' bash "$T/ask.sh" "$var")"
+done
+ok "just enter: the default" grep -qx 'got n' <<<"$(python3 "$REPO/tests/type.py" '\n' bash "$T/ask.sh" reply)"

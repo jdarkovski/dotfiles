@@ -274,3 +274,20 @@ eq "macos without the look" "system_install apps_install shell_install git_insta
   apps_blockbench_icon
   no "gone with it" test -L "$link"
 )
+
+# a yes typed at a terminal turns it off, and anything else leaves it on
+cat >"$T/off.sh" <<EOF2
+set -euo pipefail
+export DOT_OS=fedora
+source "$REPO/lib.sh"
+load_steps fedora
+keep_sudo() { :; }
+open_apps_ask() { :; }
+os_modules() { modules_switch; }
+modules_set
+EOF2
+on social
+python3 "$REPO/tests/type.py" 'n\n' bash "$T/off.sh" >/dev/null
+eq "no" social "$(load fedora; modules_on | words)"
+python3 "$REPO/tests/type.py" 'y\n' bash "$T/off.sh" >/dev/null
+eq "yes" "" "$(load fedora; modules_on | words)"

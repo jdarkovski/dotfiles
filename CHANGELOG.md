@@ -269,6 +269,8 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- A yes typed in the terminal counts. `dot install` and `dot update` took any answer about closing open apps
+  as a no.
 - Blockbench has its own icon on Fedora, in place of a blank one.
 - The text in an open app folder is white again; a new Blur my Shell had turned it black.
 - Neovim is in the Development folder again, under the name its launcher has now.

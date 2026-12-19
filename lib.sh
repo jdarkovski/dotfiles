@@ -152,11 +152,12 @@ list_items() {
 # tty_ok: true when there is a terminal to ask questions on
 tty_ok() { { true </dev/tty; } 2>/dev/null; }
 
-# ask <var> <prompt> [default]: reads an answer from the terminal; without one, takes the default
+# ask <var> <prompt> [default]: reads an answer from the terminal; without one, takes the default. its own
+# variable has a name no caller uses: with the same one, the answer would stay in here
 ask() {
-  local reply=""
-  if tty_ok; then read -r -p "$2${3:+ [$3]}: " reply </dev/tty || reply=""; fi
-  printf -v "$1" '%s' "${reply:-${3:-}}"
+  local ask_typed=""
+  if tty_ok; then read -r -p "$2${3:+ [$3]}: " ask_typed </dev/tty || ask_typed=""; fi
+  printf -v "$1" '%s' "${ask_typed:-${3:-}}"
 }
 
 # quiet <cmd...>: runs a command without its chatter; when it fails, shows everything it printed
