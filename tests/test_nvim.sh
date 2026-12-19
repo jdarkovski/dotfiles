@@ -86,6 +86,9 @@ eq "an apple silicon mac installs no netcoredbg from mason" \
 eq "an intel mac does" "csharpier netcoredbg pyright typescript-language-server kotlin-lsp" "$(probe desktop "$(as mac-intel) $tools")"
 eq "linux does" "csharpier netcoredbg pyright typescript-language-server kotlin-lsp" "$(probe desktop "$(as linux) $tools")"
 
+pinned='local spec = dofile("'$REPO'/home/nvim/.config/nvim/lua/plugins/mason.lua") local opts = { ensure_installed = { "csharp-language-server" } } spec.opts(nil, opts) io.write(opts.ensure_installed[1][1], " ", opts.ensure_installed[1].version)'
+eq "c#'s server stays on the last for .net 10" "csharp-language-server 0.28.0" "$(probe desktop "$pinned")"
+
 csharp='local spec = dofile("'$REPO'/home/nvim/.config/nvim/lua/plugins/csharp.lua")'
 eq "linux keeps mason's debugger" true "$(probe desktop "$(as linux) $csharp io.write(tostring(next(spec) == nil))")"
 eq "an intel mac does too" true "$(probe desktop "$(as mac-intel) $csharp io.write(tostring(next(spec) == nil))")"

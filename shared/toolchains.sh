@@ -39,5 +39,22 @@ toolchains_rust() {
 toolchains_update() {
   mise upgrade || warn "mise couldn't upgrade the languages"
   "${CARGO_HOME:-$HOME/.cargo}/bin/rustup" update || warn "rustup couldn't update rust"
-  uv tool upgrade --all || warn "uv couldn't upgrade its tools"
+  uv_tools_update
+}
+
+# uv_tools_update: the programs you've installed with uv tool; one that came from a file that's gone since
+# has nothing to be upgraded from, so it stays as it is, where uv would fail on it every time
+uv_tools_update() {
+  local dir receipt source
+  local -a tools=()
+  dir=$(uv tool dir 2>/dev/null) || return 0
+  for receipt in "$dir"/*/uv-receipt.toml; do
+    [[ -f $receipt ]] || continue
+    source=$(sed -nE 's/^requirements = \[\{[^}]*(path|editable|directory) = "([^"]*)".*/\2/p' "$receipt")
+    if [[ -n $source && ! -e $source ]]; then continue; fi
+    receipt=${receipt%/*}
+    tools+=("${receipt##*/}")
+  done
+  ((${#tools[@]})) || return 0
+  uv tool upgrade "${tools[@]}" || warn "uv couldn't upgrade its tools"
 }

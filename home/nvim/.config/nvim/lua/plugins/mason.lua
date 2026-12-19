@@ -20,6 +20,11 @@ return {
         "kotlin-lsp",
       })
     end
+    -- c#'s language server needs .net 11 from 0.29 on, and these dotfiles have .net 10, so it stays on the
+    -- last one for that
+    for i, tool in ipairs(opts.ensure_installed) do
+      if tool == "csharp-language-server" then opts.ensure_installed[i] = { tool, version = "0.28.0" } end
+    end
     -- mason has only an intel netcoredbg for a mac, which an apple silicon one can't run; c#'s debugger
     -- there is the netcoredbg command the vscodium step makes (lua/plugins/csharp.lua)
     if vim.fn.has "mac" == 1 and vim.uv.os_uname().machine == "arm64" then

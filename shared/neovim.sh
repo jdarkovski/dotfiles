@@ -10,10 +10,21 @@ neovim_install() {
 }
 
 neovim_update() {
-  nvim --headless "+luafile $DOTFILES/shared/neovim-sync.lua" +qa || warn "some of Neovim's plugins didn't update"
-  nvim --headless "+luafile $DOTFILES/shared/neovim-tools.lua" +qa || warn "some of Neovim's language tools didn't update"
+  neovim_run neovim-sync.lua "Neovim's plugins"
+  neovim_run neovim-tools.lua "Neovim's language tools"
   neovim_kotlin
   neovim_netcoredbg
+}
+
+# neovim_run <script> <what>: a script of ours in a neovim with no screen; when it fails, says which of them
+# did, as it wrote to DOT_FAILED
+neovim_run() {
+  local names
+  names=$(mktemp)
+  if ! DOT_FAILED=$names nvim --headless "+luafile $DOTFILES/shared/$1" +qa; then
+    warn "some of $2 didn't update, so the versions you have stay$([[ ! -s $names ]] || printf ': %s' "$(<"$names")")"
+  fi
+  rm -f "$names"
 }
 
 # neovim_parsers: treesitter's parsers, waited for, where a machine wants them there before neovim is first

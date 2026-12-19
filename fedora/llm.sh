@@ -133,11 +133,13 @@ lmstudio_rocm() {
   ((running)) || lmstudio_quit
 }
 
-# lmstudio_quit: lm studio's main process, the oldest, asked to quit, with 10s to do it
+# lmstudio_quit: lm studio's main process, the oldest, asked to quit. it takes no notice while it's still
+# starting, as it is just after lms, and some seconds once it does, so it's asked again every 5s, for 40s
 lmstudio_quit() {
-  pkill -TERM -o -x lm-studio || return 0
-  for _ in {1..20}; do
+  local i
+  for i in {0..79}; do
     pgrep -x lm-studio >/dev/null || return 0
+    if ((i % 10 == 0)); then pkill -TERM -o -x lm-studio || true; fi
     sleep 0.5
   done
   warn "LM Studio is still running"

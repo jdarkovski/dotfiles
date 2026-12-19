@@ -10,5 +10,7 @@ local names = vim.tbl_keys(failed)
 if not ok or #names > 0 then
   table.sort(names)
   io.stderr:write("\n" .. (ok and "these tools failed: " .. table.concat(names, ", ") or problem) .. "\n")
+  -- for the warning dot update gives (neovim_run, in shared/neovim.sh)
+  if vim.env.DOT_FAILED then vim.fn.writefile({ table.concat(names, ", ") }, vim.env.DOT_FAILED) end
   vim.cmd.cquit()
 end
