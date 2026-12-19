@@ -10,9 +10,8 @@ neovim_install() {
 }
 
 neovim_update() {
-  nvim --headless "+Lazy! sync" +qa || warn "Neovim's plugins didn't update"
-  nvim --headless "+MasonToolsInstallSync" +qa || warn "Neovim's Mason tools didn't install"
-  nvim --headless "+MasonToolsUpdateSync" +qa || warn "Neovim's Mason tools didn't update"
+  nvim --headless "+luafile $DOTFILES/shared/neovim-sync.lua" +qa || warn "some of Neovim's plugins didn't update"
+  nvim --headless "+luafile $DOTFILES/shared/neovim-tools.lua" +qa || warn "some of Neovim's language tools didn't update"
   neovim_kotlin
   neovim_netcoredbg
 }
