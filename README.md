@@ -50,7 +50,7 @@ The terminal, git, Neovim and Firefox are always there. The rest you pick, on Fe
 | --- | --- |
 | Desktop look | The dock, blur, dark style, window buttons and app folders; on macOS the bar, the Dock and dark mode |
 | Programming | Languages, VSCodium, Chromium and Neovim's language tools |
-| Game dev | Godot, Unity, Bevy and Blockbench. Turns on Languages, in Programming |
+| Game dev | Godot, Unity, Unreal Engine, Bevy and Blockbench. Turns on Languages, in Programming |
 | Gaming | Steam, Heroic and Prism Launcher, and on Fedora Proton-GE and Lutris |
 | Creative | Blender, OBS Studio, HandBrake and ArtCraft, and on Fedora EasyEffects |
 | Claude Code | Claude Code with its plugins, skills and servers. Turns on Languages, in Programming |

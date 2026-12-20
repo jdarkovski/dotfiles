@@ -17,6 +17,7 @@ os_install() {
   for_module programming/vscodium vscodium_install
   for_module game-dev/godot godot_install
   for_module game-dev/unity unity_install
+  for_module game-dev/unreal unreal_install
   for_module claude claude_install
   gnome_install
   for_module gaming/steam gaming_install
@@ -89,6 +90,7 @@ These stay, so remove them yourself if you want them gone:
   - LM Studio and its launcher, in ~/.local/opt/lm-studio, and its models and engines in ~/.lmstudio
   - Godot, in ~/.local/bin/godot, and its launcher, icon and file type in ~/.local/share
   - the Unity CLI in ~/.local/bin (unity self-uninstall removes it), and Unity's editors and settings
+  - Unreal Engine, in ~/.local/opt/UnrealEngine-<version>, and its launcher and file type in ~/.local/share
   - your git identity in ~/.config/git/local and your SSH key
 NOTES
 }

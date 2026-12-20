@@ -265,7 +265,7 @@ change() (
   keep_sudo() { :; }
   open_apps_ask() { :; }
   for f in modules_before modules_remove modules_system apps_modules link_home modules_after toolchains_install \
-    neovim_install vscodium_install godot_install unity_install claude_install gnome_look_install \
+    neovim_install vscodium_install godot_install unity_install unreal_install claude_install gnome_look_install \
     gnome_dev_install gaming_install llm_install rattle_install; do
     eval "$f() { echo $f; }"
   done
@@ -279,7 +279,7 @@ change() (
 )
 on look programming
 rm -rf "$HOME/.local/state"
-eq "turning game dev on" "modules_switch modules_system apps_modules link_home vscodium_install godot_install unity_install gnome_dev_install" "$(change look programming game-dev)"
+eq "turning game dev on" "modules_switch modules_system apps_modules link_home vscodium_install godot_install unity_install unreal_install gnome_dev_install" "$(change look programming game-dev)"
 eq "it's on, with what it needs" "look programming game-dev" "$(load fedora; modules_on | tops)"
 eq "turning the look off" "modules_before modules_switch link_home modules_after" "$(change game-dev)"
 eq "programming off" "modules_before modules_switch link_home modules_after" "$(change)"

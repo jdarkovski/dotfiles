@@ -5,6 +5,7 @@ vscodium @programming/vscodium
 blender @creative/blender
 godot @game-dev/godot
 unity-hub @game-dev/unity
+epic-games @game-dev/unreal   # the launcher, which installs unreal engine
 obs @creative/obs
 handbrake-app @creative/handbrake
 blockbench @game-dev/blockbench

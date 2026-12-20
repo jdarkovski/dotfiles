@@ -127,6 +127,7 @@ os_modules() {
     "vscodium_install|VSCodium|programming/vscodium game-dev claude" \
     "godot_install|Godot|game-dev/godot" \
     "unity_install|Unity|game-dev/unity programming/vscodium" \
+    "unreal_install|Unreal Engine|game-dev/unreal" \
     "claude_install|Claude Code|claude programming/chromium game-dev creative/blender" \
     "look_install|Desktop look|look" \
     "llm_install|Local AI|local-ai")

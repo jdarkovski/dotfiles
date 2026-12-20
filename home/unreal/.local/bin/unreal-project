@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# unreal-project [path]: sets up an unreal project (the one at path, or here: this folder, a parent, or ./game) for
+# claude and neovim: epic's mcp server on and starting with the editor, claude told where it is, the c++ skills, and
+# the list of its c++ that neovim reads. it can be run again at any time, and should be after adding a class or module
+set -euo pipefail
+dotfiles=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../..
+# shellcheck source-path=SCRIPTDIR source=../../../../lib.sh
+source "$dotfiles/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../../../../shared/claude.sh
+source "$dotfiles/shared/claude.sh"
+# shellcheck source-path=SCRIPTDIR source=../../../../shared/unreal.sh
+source "$dotfiles/shared/unreal.sh"
+
+file=$(unreal_project_file "${1:-$PWD}") || die "no unreal project (a .uproject file) ${1:+at $1}${1:-here, above here, or in ./game}"
+project=$(dirname "$file")
+jq -e 'type == "object"' "$file" >/dev/null 2>&1 || die "$file isn't valid json"
+engine=$(unreal_engine) || die "no unreal engine: run dot install, which says how to get it"
+version=$(unreal_version "$engine") || die "couldn't read the version of the engine in $engine"
+unreal_has_server "$version" || die "the engine is $version, and Epic's server for Claude came with 5.8"
+
+unreal_plugins "$file" || die "couldn't turn the plugins on in $file"
+unreal_server "$project"
+if module_on claude; then
+  unreal_mcp "$project"
+  unreal_skills "$project"
+fi
+unreal_clangd "$engine" "$file"
+todo_print
+echo "$(basename "$file" .uproject) is set up. Open it in Unreal, then start Claude in $project."

@@ -99,16 +99,7 @@ claude_skills() {
   mkdir -p "$skills"
   while read -r name repo commit folder; do
     dir=$share/$name
-    if [[ $(git -C "$dir" rev-parse HEAD 2>/dev/null) != "$commit" ]]; then
-      say "getting claude's $name skills"
-      if { [[ -d $dir/.git ]] || GIT_TERMINAL_PROMPT=0 quiet git clone --quiet --filter=blob:none --no-checkout "$repo" "$dir"; } &&
-        GIT_TERMINAL_PROMPT=0 quiet git -C "$dir" fetch --quiet --filter=blob:none origin "$commit" &&
-        quiet git -C "$dir" checkout --quiet --detach "$commit"; then
-        :
-      else
-        warn "couldn't get $name's skills at $commit, so the ones it has stay"
-      fi
-    fi
+    claude_skill_pack "$name" "$repo" "$commit"
     for skill in "$dir/$folder"/*/; do
       skill=${skill%/}
       link=$skills/${skill##*/}
@@ -126,6 +117,18 @@ claude_skills() {
   for link in "$skills"/*; do
     if [[ -L $link && $(readlink "$link") == "$share"/* && -z ${keep[$link]:-} ]]; then rm -f "$link"; fi
   done
+}
+
+# claude_skill_pack <name> <repo> <commit>: a skill pack at that commit, in ~/.local/share/claude-skills/<name>
+claude_skill_pack() {
+  local name=$1 repo=$2 commit=$3 dir=${XDG_DATA_HOME:-$HOME/.local/share}/claude-skills/$1
+  [[ $(git -C "$dir" rev-parse HEAD 2>/dev/null) != "$commit" ]] || return 0
+  say "getting claude's $name skills"
+  if ! { { [[ -d $dir/.git ]] || GIT_TERMINAL_PROMPT=0 quiet git clone --quiet --filter=blob:none --no-checkout "$repo" "$dir"; } &&
+    GIT_TERMINAL_PROMPT=0 quiet git -C "$dir" fetch --quiet --filter=blob:none origin "$commit" &&
+    quiet git -C "$dir" checkout --quiet --detach "$commit"; }; then
+    warn "couldn't get $name's skills at $commit, so the ones it has stay"
+  fi
 }
 
 # claude_servers: the mcp servers, at user scope, and what each needs; one claude already has by that

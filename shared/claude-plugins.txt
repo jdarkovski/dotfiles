@@ -19,6 +19,8 @@ figma@claude-plugins-official
 hookify@claude-plugins-official
 claude-security@claude-plugins-official
 unity@claude-plugins-official @game-dev/unity
+# epic's own, for the mcp server in the editor; unreal-project turns that on in a project
+unreal-engine-skills-for-claude-code@claude-plugins-official @game-dev/unreal
 microsoft-docs@claude-plugins-official
 impeccable@impeccable
 godot-prompter@skillsmith @game-dev/godot

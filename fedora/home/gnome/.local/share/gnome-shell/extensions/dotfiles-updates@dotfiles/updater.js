@@ -36,6 +36,7 @@ const ICONS = {
     'programming/chromium': {name: 'chromium-browser', flathub: 'org.chromium.Chromium', plain: 'web-browser'},
     'game-dev/godot': {name: 'godot', flathub: 'org.godotengine.Godot', plain: 'applications-games'},
     'game-dev/unity': {name: 'unityhub', flathub: 'com.unity.UnityHub', plain: 'applications-games'},
+    'game-dev/unreal': {name: 'unreal-engine', plain: 'applications-games'},
     'game-dev/bevy': {plain: 'applications-engineering'},
     'game-dev/blockbench': {name: 'blockbench', flathub: 'net.blockbench.Blockbench', plain: 'applications-graphics'},
     'gaming/steam': {name: 'steam', flathub: 'com.valvesoftware.Steam', plain: 'input-gaming'},

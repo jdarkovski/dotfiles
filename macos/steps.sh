@@ -19,6 +19,7 @@ os_install() {
   for_module programming/vscodium vscodium_install
   for_module game-dev/godot godot_install
   for_module game-dev/unity unity_install
+  for_module game-dev/unreal unreal_install
   for_module claude claude_install
   desktop_install
   for_module look bar_install
@@ -83,6 +84,7 @@ These stay, so remove them yourself if you want them gone:
     and its online access, VSCodium's extensions
   - LM Studio's models and engines in ~/.lmstudio
   - the Unity CLI in ~/.unity (unity self-uninstall removes it), and Unity's editors and settings
+  - Unreal Engine, which the Epic Games Launcher removes
   - your git identity in ~/.config/git/local and your SSH key
 NOTES
 }

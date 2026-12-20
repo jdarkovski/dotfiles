@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- Unreal Engine, in Game dev. Epic has it behind a sign-in, so you download it: `unreal-install` unpacks the Linux zip
+  and puts it among your apps, and on macOS the Epic Games Launcher comes with it. `unreal-project` sets a project up
+  for Claude and Neovim: Epic's own MCP server in the editor, 31 C++ skills in that project alone, and C++ completion.
+  Claude also gets Epic's plugin and a guide to working here. It's written from Epic's documentation and tested without
+  the engine, so the first real project may turn something up.
+
+### Changed
+
+- Claude has the `unity-workflow` skill only where Unity is on.
+
 ## [2.0.0] - 2026-12-20
 
 **Before you update:** if Firefox has logins saved, export them from `about:logins` first. Its password manager is off

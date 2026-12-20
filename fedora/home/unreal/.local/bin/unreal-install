@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# unreal-install [zip]: unpacks the unreal engine zip you downloaded from epic, the one given or the newest in your
+# downloads, into ~/.local/opt, and puts the editor among your apps. the zip is yours to delete afterwards
+set -euo pipefail
+dotfiles=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../../..
+# shellcheck source-path=SCRIPTDIR source=../../../../../lib.sh
+source "$dotfiles/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../../../../../shared/unreal.sh
+source "$dotfiles/shared/unreal.sh"
+
+zip=${1:-}
+if [[ -z $zip ]]; then
+  downloads=$(xdg-user-dir DOWNLOAD 2>/dev/null) || downloads=""
+  if [[ -z $downloads || $downloads == "$HOME" ]]; then downloads=$HOME/Downloads; fi
+  zip=$(printf '%s\n' "$downloads"/Linux_Unreal_Engine_*.zip | sort -V | tail -n 1)
+  [[ -f $zip ]] || die "there's no Linux_Unreal_Engine zip in $downloads: download one from https://www.unrealengine.com/linux, signed in with an Epic account"
+fi
+[[ -f $zip ]] || die "there's no $zip"
+say "installing $(basename "$zip")"
+unreal_unpack "$zip"
+engine=$(unreal_engine) || die "the engine isn't where it should be"
+unreal_launcher "$engine"
+echo "Unreal Engine $(unreal_version "$engine") is among your apps. You can delete $zip."

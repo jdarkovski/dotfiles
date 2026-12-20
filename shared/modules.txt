@@ -9,9 +9,10 @@ programming|Programming||Languages, VSCodium and Chromium|Languages, Xcode, VSCo
 programming/languages|Languages||Python, Node, Go, Rust, Java, .NET, C++ and more|Python, Node, Go, Rust, Java, .NET and Xcode
 programming/vscodium|VSCodium||VS Code without Microsoft’s tracking|VS Code without Microsoft’s tracking
 programming/chromium|Chromium||A second browser, which Claude drives too|A second browser, which Claude drives too
-game-dev|Game dev|programming/languages|Godot, Unity, Bevy and Blockbench|Godot, Unity, Bevy and Blockbench
+game-dev|Game dev|programming/languages|Godot, Unity, Unreal, Bevy and Blockbench|Godot, Unity, Unreal, Bevy and Blockbench
 game-dev/godot|Godot||The engine, its Neovim setup and Claude’s tools|The engine, its Neovim setup and Claude’s tools
 game-dev/unity|Unity||Unity Hub, its command line and Claude’s tools|Unity Hub, its command line and Claude’s tools
+game-dev/unreal|Unreal Engine||You download it from Epic; this sets it up for Claude|Epic’s launcher, and Claude’s tools
 game-dev/bevy|Bevy||What its games build with, and Claude’s tools|Claude’s tools for it
 game-dev/blockbench|Blockbench||Low-poly and voxel models|Low-poly and voxel models
 gaming|Gaming||Steam, Proton-GE, Lutris, Heroic and Prism Launcher|Steam, Heroic and Prism Launcher
