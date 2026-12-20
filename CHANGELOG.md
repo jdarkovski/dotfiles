@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-20
+
 ### Added
 
 - Unreal Engine, in Game dev. Epic has it behind a sign-in, so you download it: `unreal-install` unpacks the Linux zip
@@ -410,6 +412,7 @@ First release, for Fedora 44 Workstation with GNOME.
   for GitHub, Godot, Bevy, Blender, Playwright and REA.
 - Kanagawa Dragon in Ghostty, the prompt, Neovim and VSCodium.
 
+[2.1.0]: ../../releases/tag/v2.1.0
 [2.0.0]: ../../releases/tag/v2.0.0
 [1.2.0]: ../../releases/tag/v1.2.0
 [1.1.0]: ../../releases/tag/v1.1.0
