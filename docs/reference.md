@@ -39,9 +39,10 @@ to nothing: git can clone and pull, and has no name or key to commit with.
 own choice in `~/.config/dotfiles/modules`, and `dot install` and `dot update` skip what's off. With no such
 file, as on a computer set up before there were modules, every module is on. Ubuntu Server has none.
 
-A module made of several apps has parts, with ids such as `social/discord`. In the list, right opens a module and
-left closes it, and `[-]` marks one that's partly on; in the window on Fedora its row opens. A module is on while
-any of its parts is. The choice is saved as `social` when all of it is on, so an app added to it later comes too, and
+A module made of several apps has parts, with ids such as `social/discord`. The window on Fedora and the list in the
+terminal begin with the modules, with an icon or a dot for each app that's lit while it's on, and each opens a page to
+pick its apps on. Extras has the modules that are one thing: Desktop look, Claude Code, Local AI and Rattle. A module is
+on while any of its parts is. The choice is saved as `social` when all of it is on, so an app added to it later comes too, and
 otherwise as the parts you picked, so a new one stays off.
 
 Rattle is the exception: it's on only where you pick it. Turning it on gets its repo at a fixed commit, in

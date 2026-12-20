@@ -542,74 +542,63 @@ modules_steps() {
   done
 }
 
-# modules_pick <title> <module|part>...: a list to turn modules on and off in, beginning with those on, where a
-# module opens to show its parts, one at a time so the list fits a small terminal. it prints ok and then the ones
-# picked, one a line, or nothing when it's called off; the list itself is drawn on the terminal
+# modules_pick <title> <module|part>...: a list to turn modules on and off in, beginning with those on. its first page
+# has the modules with a dot for each app, extras, for the ones that are a single thing, and apply; each opens a page
+# with its apps, as in the window (updater.js). it prints ok and then the ones picked, one a line, or nothing when
+# it's called off; the list itself is drawn on the terminal
 modules_pick() {
-  local title=$1 key rest id at=0 note="" drawn=0 on open="" row width
-  local -a rows picked others parts
+  local title=$1 key rest id page="" at=0 from=0 note="" drawn=0 on start
+  local -a rows picked others
   shift
-  on=" $(modules_with "$@" | paste -sd' ' -) "
+  on=" $(modules_with "$@" | paste -sd' ' -) " start=$on
   modules_table
+  # each page's apps
+  local -A apps=([extras]="")
+  for id in "${MODULE_IDS[@]}"; do
+    if [[ $id == */* ]]; then apps[${id%/*}]+="$id "; fi
+  done
+  for id in "${MODULE_IDS[@]}"; do
+    if [[ $id != */* && -z ${apps[$id]:-} ]]; then apps[extras]+="$id "; fi
+  done
   {
     # the cursor is back however this ends
     trap 'printf "\033[?25h" >/dev/tty' EXIT
-    printf '\033[?25l\n\033[1m%s\033[0m\n\n' "$title"
+    printf '\033[?25l\n'
     while :; do
-      width=$(stty size 2>/dev/null </dev/tty | cut -d' ' -f2) || width=80
-      [[ $width =~ ^[1-9][0-9]*$ ]] || width=80
       rows=()
-      for id in "${MODULE_IDS[@]}"; do
-        if [[ $id != */* || ${id%/*} == "$open" ]]; then rows+=("$id"); fi
-      done
-      if ((drawn)); then printf '\033[%dA' "$drawn"; fi
-      drawn=$((${#rows[@]} + 4))
-      modules_pick_row "$width" "" x " " Essentials "Terminal, Neovim, Firefox and git. Always on"
-      for row in "${!rows[@]}"; do modules_pick_line "$width" "$((row == at))" "${rows[row]}" "$on" "$open"; done
-      printf '\033[K\n\033[K%s\n' "${note:0:width - 1}"
-      rest="arrows: move and open  space: on or off  a: all  enter: go ahead  q: cancel"
-      printf '\033[K\033[2m%s\033[0m\n\033[J' "${rest:0:width - 1}"
+      if [[ -n $page ]]; then
+        read -ra rows <<<"${apps[$page]}"
+      else
+        for id in "${MODULE_IDS[@]}"; do if [[ -n ${apps[$id]:-} ]]; then rows+=("$id"); fi; done
+        rows+=(extras apply)
+      fi
+      modules_pick_draw
       IFS= read -rsn1 key || key=q
       if [[ $key == $'\033' ]]; then
         rest=""
         read -rsn2 -t 0.1 rest || true
         case $rest in
           '[A' | OA) key=k ;; '[B' | OB) key=j ;; '[C' | OC) key=l ;; '[D' | OD) key=h ;;
-          "") key=q ;; *) key=- ;;
+          "") if [[ -n $page ]]; then key=h; else key=q; fi ;;
+          *) key=- ;;
         esac
       fi
-      note="" id=${rows[at]}
+      id=${rows[at]}
+      # what a key does depends on the row: enter and space turn an app over, and on the first page enter opens
+      case $key in
+        '') if [[ -n $page ]]; then key=turn; elif [[ $id == apply ]]; then break; else key=l; fi ;;
+        ' ') if [[ $id == extras ]]; then key=l; elif [[ $id != apply ]]; then key=turn; fi ;;
+      esac
       case $key in
         k) at=$(((at + ${#rows[@]} - 1) % ${#rows[@]})) ;;
         j) at=$(((at + 1) % ${#rows[@]})) ;;
-        l | h)
-          mapfile -t parts < <(module_parts "${id%/*}")
-          ((${#parts[@]})) || continue
-          if [[ $key == l ]]; then open=${id%/*}; else open=""; fi
-          # on to the same row, which moves when a module above it closes, or to the module of a part that's gone
-          if [[ $key == h ]]; then id=${id%/*}; fi
-          at=0
-          for row in "${MODULE_IDS[@]}"; do
-            [[ $row != "$id" ]] || break
-            if [[ $row != */* || ${row%/*} == "$open" ]]; then at=$((at + 1)); fi
-          done
+        l) if [[ -z $page && $id != apply ]]; then page=$id from=$at at=0; fi ;;
+        h) if [[ -n $page ]]; then page="" at=$from; fi ;;
+        turn) modules_pick_turn "$id" ;;
+        a)
+          note=""
+          if [[ $(wc -w <<<"$on") == "${#MODULE_IDS[@]}" ]]; then on=" "; else on=" ${MODULE_IDS[*]} "; fi
           ;;
-        ' ')
-          if [[ $on == *" $id "* ]] && modules_all_of "$id" "$on"; then
-            mapfile -t picked < <(modules_without "$on" "$id")
-            modules_pick_others off "$id" "$on" "${picked[*]}"
-            if ((${#others[@]})); then note="$(module_names "${others[@]}") $( ((${#others[@]} == 1)) && echo needs || echo need) ${MODULE_NAME[$id]}, so $( ((${#others[@]} == 1)) && echo "that's" || echo "they're") off too."; fi
-          else
-            mapfile -t parts < <(module_whole "$id")
-            # shellcheck disable=SC2086 # the ids are words
-            mapfile -t picked < <(modules_with $on "${parts[@]}")
-            modules_pick_others on "$id" "${picked[*]}" "$on"
-            if ((${#others[@]})); then note="${MODULE_NAME[$id]} needs $(module_names "${others[@]}"), so $( ((${#others[@]} == 1)) && echo "that's" || echo "they're") on too."; fi
-          fi
-          on=" ${picked[*]} "
-          ;;
-        a) if [[ $(wc -w <<<"$on") == "${#MODULE_IDS[@]}" ]]; then on=" "; else on=" ${MODULE_IDS[*]} "; fi ;;
-        '') break ;;
         q) on=cancel && break ;;
       esac
     done
@@ -617,8 +606,28 @@ modules_pick() {
   } </dev/tty >/dev/tty
   [[ $on != cancel ]] || return 0
   echo ok
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086 # the ids are words
   modules_with $on
+}
+
+# modules_pick_turn <module|part>: turns it over in modules_pick's on, with what that brings or takes along, which note
+# says. a module that's partly on gets the rest
+modules_pick_turn() {
+  local are="they're" need=need
+  note=""
+  if [[ $on == *" $1 "* ]] && modules_all_of "$1" "$on"; then
+    mapfile -t picked < <(modules_without "$on" "$1")
+    modules_pick_others off "$1" "$on" "${picked[*]}"
+    if ((${#others[@]} == 1)); then are="it's" need=needs; fi
+    if ((${#others[@]})); then note="$(module_names "${others[@]}") $need ${MODULE_NAME[$1]}, so $are off too."; fi
+  else
+    # shellcheck disable=SC2046,SC2086 # the ids are words
+    mapfile -t picked < <(modules_with $on $(module_whole "$1"))
+    modules_pick_others on "$1" "${picked[*]}" "$on"
+    if ((${#others[@]} == 1)); then are="it's"; fi
+    if ((${#others[@]})); then note="${MODULE_NAME[$1]} needs $(module_names "${others[@]}"), so $are on too."; fi
+  fi
+  on=" ${picked[*]} "
 }
 
 # modules_pick_others <on|off> <id> <more> <fewer>: in others, what turning that one on or off changed beside it:
@@ -633,36 +642,69 @@ modules_pick_others() {
   mapfile -t others < <(modules_said "$1" "${left[@]}")
 }
 
-# modules_pick_line <width> <here> <id> <on> <open>: the row of a module or a part; one that's partly on has the
-# names of its parts that are
-modules_pick_line() {
-  local id=$3 on=$4 mark=" " arrow=" " text part
-  local -a parts some=()
-  text=${MODULE_WHAT[$id]}
-  if [[ $on == *" $id "* ]]; then mark=x; fi
-  if [[ $id == */* ]]; then
-    arrow=""
-  else
-    mapfile -t parts < <(module_parts "$id")
-    if ((${#parts[@]})); then
-      arrow="›"
-      if [[ $id == "$5" ]]; then arrow="⌄"; fi
-      for part in "${parts[@]}"; do if [[ $on == *" $part "* ]]; then some+=("${MODULE_NAME[$part]}"); fi; done
-      if ((${#some[@]} && ${#some[@]} < ${#parts[@]})); then mark=- text=$(and_list "${some[@]}"); fi
-    fi
-  fi
-  modules_pick_row "$1" "$2" "$mark" "$arrow" "${MODULE_NAME[$id]}" "$text"
-}
+# modules_pick_draw: the page modules_pick is on, over the one it drew last, in one go so it doesn't flicker. every line
+# is cut to the terminal's width, as one that wrapped would put the next drawing in the wrong place
+modules_pick_draw() {
+  local width row id app text dots pad line change="" out="" dim=$'\033[2m' bold=$'\033[1m' here=$'\033[1;34m' plain=$'\033[0m'
+  local dot_on=$'\033[32m●\033[0m' dot_off=$'\033[2m○\033[0m' height=0 help
+  local -a words names
+  width=$(stty size 2>/dev/null </dev/tty | cut -d' ' -f2) || width=80
+  if [[ ! $width =~ ^[1-9][0-9]*$ ]] || ((width < 34)); then width=80; fi
+  # add <style> <text>: one line
+  add() { text=$2 out+="$1${text:0:width - 1}$plain"$'\033[K\n' height=$((height + 1)); }
 
-# modules_pick_row <width> <here> <mark> <arrow> <name> <what>: one line of the list, cut to the terminal's width;
-# with no arrow it's a part, further in
-modules_pick_row() {
-  local in="" text=$6 before=24
-  if [[ -z $4 ]]; then in="    " before=26; fi
-  if (($1 > before)); then text=${text:0:$1 - before}; fi
-  if ((${2:-0})); then
-    printf '\033[K\033[1;34m> %s[%s] %s%-14s\033[0m %s\n' "$in" "$3" "${4:+$4 }" "$5" "$text"
+  if [[ -z $page ]]; then
+    add "$bold" "$title"
+    add "$dim" "The terminal, Neovim, Firefox and git are always there."
+    help="↑↓ move   enter open   space on or off   a all   q cancel"
   else
-    printf '\033[K  %s[%s] %s%-14s \033[2m%s\033[0m\n' "$in" "$3" "${4:+$4 }" "$5" "$text"
+    add "$bold" "$([[ $page == extras ]] && echo Extras || echo "${MODULE_NAME[$page]}")"
+    help="↑↓ move   space on or off   ← back"
   fi
+  add "" ""
+  for row in "${!rows[@]}"; do
+    id=${rows[row]} line="  " names=() dots="" pad=""
+    if ((row == at)); then line="$here❯ "; fi
+    if [[ $id == apply ]]; then
+      add "" ""
+      out+="${line}Apply$plain"$'\033[K\n' height=$((height + 1))
+      continue
+    fi
+    if [[ -n $page ]]; then
+      if [[ $on == *" $id "* ]]; then dots=$dot_on; else dots=$dot_off; fi
+      printf -v text '%-15s' "${MODULE_NAME[$id]}"
+      if ((row == at)); then text=$here$text$plain; fi
+      out+="$line$plain$dots $text $dim${MODULE_WHAT[$id]:0:width - 21}$plain"$'\033[K\n' height=$((height + 1))
+      continue
+    fi
+    read -ra words <<<"${apps[$id]}"
+    for app in "${words[@]}"; do
+      if [[ $on == *" $app "* ]]; then dots+="$dot_on " names+=("${MODULE_NAME[$app]}"); else dots+="$dot_off "; fi
+    done
+    printf -v pad '%*s' "$((${#words[@]} < 7 ? (7 - ${#words[@]}) * 2 : 0))" ""
+    # only the row you're on says which are on, so the rest is quiet
+    text=""
+    if ((row == at)); then
+      if ((${#names[@]})); then text=$(and_list "${names[@]}"); else text="None"; fi
+    fi
+    if [[ $id == extras ]]; then app=Extras; else app=${MODULE_NAME[$id]}; fi
+    printf -v app '%-15s' "$app"
+    out+="$line$app$plain $dots$pad$dim${text:0:width > 33 ? width - 33 : 0}$plain"$'\033[K\n' height=$((height + 1))
+  done
+
+  # what it comes to so far, and why something came along
+  # shellcheck disable=SC2086 # the ids are words
+  mapfile -t words < <(modules_minus "$on" $start)
+  # shellcheck disable=SC2086
+  mapfile -t names < <(modules_minus "$start" $on)
+  if [[ -n ${words[*]} ]]; then change="Turns on $(modules_say on "${words[@]}"). "; fi
+  if [[ -n ${names[*]} ]]; then change+="Turns off $(modules_say off "${names[@]}")."; fi
+  add "" ""
+  add "" "$change"
+  add "$dim" "$note"
+  add "" ""
+  add "$dim" "$help"
+  if ((drawn)); then printf '\033[%dA' "$drawn"; fi
+  printf '%s\033[J' "$out"
+  drawn=$height
 }

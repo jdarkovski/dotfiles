@@ -444,17 +444,20 @@ pick() {
   python3 "$REPO/tests/type.py" "$keys" bash "$T/pick.sh" "$@" >"$T/shown"
   words <"$T/picked"
 }
-down() { printf 'j%.0s' $(seq "$1"); }
-to_social=$(down 7)
-eq "enter keeps it" "ok social social/discord" "$(pick '\n' social/discord)"
+# the first page: programming, game dev, gaming, creative, social, extras, apply; k from the top is apply
+eq "apply keeps it" "ok social social/discord" "$(pick 'k\n' social/discord)"
 eq "q is no answer" "" "$(pick q social)"
-eq "space on a module is all of it" "ok social social/discord social/spotify social/obsidian" "$(pick "$to_social \n")"
-eq "right opens it, and one part goes" "ok social social/discord social/obsidian" "$(pick "$to_social\033[Cjj \n" social)"
-ok "which is said to be partly on" grep -qF '[-] ⌄ Social' "$T/shown"
-eq "the last part takes the module" "ok look" "$(pick "${to_social}lj \n" look social/discord)"
-eq "space on one that's partly on turns on the rest" "ok social social/discord social/spotify social/obsidian" "$(pick "$to_social \n" social/spotify)"
-eq "left on a part closes its module" "ok" "$(pick "${to_social}ljjh \n" social)"
-eq "and the next row is the next module" "ok programming programming/languages claude rattle" "$(pick "${to_social}ljhj \\n")"
-eq "a part brings what it needs" "ok programming programming/languages game-dev game-dev/godot" "$(pick "jjlj \n")"
-ok "and says so" grep -qF "Godot needs Languages, so that's on too." "$T/shown"
-eq "all, then none" "ok" "$(pick 'aa\n' social)"
+eq "nor is escape" "" "$(pick '\033' social)"
+eq "space on a module is all of it" "ok social social/discord social/spotify social/obsidian" "$(pick 'jjjj jj\n')"
+eq "and again, none of it" "ok" "$(pick 'jjjj  jj\n')"
+eq "enter opens it, and one app goes" "ok social social/discord social/obsidian" "$(pick 'jjjj\nj \033[Djj\n' social)"
+ok "a dot for each app" grep -qF '● ○ ●' <(sed 's/\x1b\[[0-9;]*m//g' "$T/shown")
+ok "it says what would change" grep -qF "Turns off Spotify." "$T/shown"
+eq "right opens it too, and enter turns an app over" "ok social social/obsidian" "$(pick 'jjjj\033[C\nj\nhjj\n' social)"
+eq "the last app takes the module" "ok look" "$(pick 'jjjjl hjj\n' look social/discord)"
+eq "space on one that's partly on turns on the rest" "ok social social/discord social/spotify social/obsidian" "$(pick 'jjjj jj\n' social/spotify)"
+eq "extras" "ok programming programming/languages claude rattle" "$(pick 'jjjjjljjj hj\n')"
+ok "what came along is said" grep -qF "Rattle needs Languages and Claude Code, so they're on too." "$T/shown"
+eq "space on extras opens it, and turns nothing on" "ok" "$(pick 'jjjjj hj\n')"
+eq "an app brings what it needs" "ok programming programming/languages game-dev game-dev/godot" "$(pick 'jl hjjjjj\n')"
+eq "all, then none" "ok" "$(pick 'aak\n' social)"

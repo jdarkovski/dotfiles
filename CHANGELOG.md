@@ -19,8 +19,10 @@ All notable changes to this project are documented here. The format is based on
   `dot modules` changes the choice later, as does Modules… in the top bar's menu on Fedora. Turning one
   off shows what it would uninstall and asks; it leaves your files, and anything these dotfiles didn't
   install. A computer that's already set up has them all on, so nothing changes there.
-- Single apps inside a module: open Social and pick Discord without Spotify, in the list, in the window on
-  Fedora, or with `dot modules on social/discord`. An app brings its own extras, so without Unity its Claude
+- Single apps inside a module: open Social and pick Discord without Spotify, in the window on Fedora, in the
+  terminal's list, or with `dot modules on social/discord`. Both begin with a short page of modules, show each
+  app as an icon or a dot that's lit while it's on, and say what a change would do before you apply it. Blender is
+  in Creative alone now. An app brings its own extras, so without Unity its Claude
   plugin and server stay out too. An app added to a module later arrives only where you have the whole module.
 - An icon in GNOME's top bar, on Fedora, with how many updates wait. Its menu has the dotfiles'
   version, whether they have an update, the Fedora packages and Flatpaks that do, Update now, Check

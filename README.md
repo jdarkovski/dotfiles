@@ -63,7 +63,7 @@ Take a whole module, or open it and pick only the apps you want: Discord without
 Change your mind with `dot modules`, or on Fedora with Modules… in the top bar's menu. Turning one off
 lists what it would uninstall and asks first. Your files, saves and projects stay.
 
-![The modules window, and the top bar's menu](docs/images/modules.webp)
+![The modules window, and the page Social opens](docs/images/modules.webp)
 
 ## Everyday use
 
