@@ -221,3 +221,37 @@ rm -f "$T/bin/uname"
   vscodium_netcoredbg
   no "fedora keeps mason's: no copy" test -e "$OPT"
 )
+
+# open vsx's c++ debugger has no debugger in it, so the whole extension comes from its own releases
+E=$HOME/.vscode-oss/extensions
+mkdir -p "$E/vadimcn.vscode-lldb-1.9.0/adapter" "$E/vadimcn.vscode-lldb-1.12.3-universal"
+echo '{"version": "1.9.0"}' >"$E/vadimcn.vscode-lldb-1.9.0/package.json"
+echo >"$E/vadimcn.vscode-lldb-1.9.0/adapter/codelldb"
+echo '{"version": "1.12.3"}' >"$E/vadimcn.vscode-lldb-1.12.3-universal/package.json"
+# debugger <digest>: the step, with a release that has that digest
+debugger() (
+  : >"$T/calls"
+  load fedora
+  stub codium
+  stub uname 'echo x86_64'
+  gh_release() {
+    echo "gh_release $*" >>"$T/calls"
+    jq -n --arg d "$sum" '{assets: [{name: "codelldb-linux-arm64.vsix", browser_download_url: "no"},
+      {name: "codelldb-linux-x64.vsix", browser_download_url: "https://x/l.vsix", digest: $d}]}'
+  }
+  fetch() { [[ $1 == https://x/l.vsix ]] && echo vsix >"$2"; }
+  sum=$1
+  vscodium_codelldb 2>&1
+)
+debugger "sha256:$(echo vsix | sha256sum | awk '{ print $1 }')" >/dev/null
+called "gh_release vadimcn/codelldb v1.12.3"
+called "codelldb.vsix"
+out=$(debugger sha256:bad)
+not_called "codium --install-extension"
+[[ $out == *"isn't installed"* ]] || fail "it says so: $out"
+# it's there, and the shell is too until vscodium is closed
+mkdir -p "$E/vadimcn.vscode-lldb-1.12.3/adapter"
+echo '{"version": "1.12.3"}' >"$E/vadimcn.vscode-lldb-1.12.3/package.json"
+echo >"$E/vadimcn.vscode-lldb-1.12.3/adapter/codelldb"
+debugger "" >/dev/null
+not_called "gh_release"

@@ -1,6 +1,6 @@
 # shared/unreal.sh: unreal engine, which epic has behind a sign-in, so you download it and this does the rest: on
 # fedora unreal-install unpacks it and puts it among the apps, on macos epic's launcher installs it, and
-# unreal-project sets a project up for claude, through the server epic has in the editor, and for neovim
+# unreal-project sets a project up for claude, through the server epic has in the editor, and for vscodium and neovim
 # shellcheck shell=bash
 
 # the c++ skills claude gets in unreal projects (quodsoler/unreal-engine-skills), at a commit that's been read. move it
@@ -10,7 +10,10 @@ UNREAL_SKILLS=f3742d7b688690810df369802b90430324e380b9
 unreal_install() {
   local engine
   if engine=$(unreal_engine); then
-    if [[ $(os_id) != macos ]]; then unreal_launcher "$engine"; fi
+    if [[ $(os_id) != macos ]]; then
+      unreal_launcher "$engine"
+      unreal_debugger
+    fi
   elif [[ $(os_id) == macos ]]; then
     todo "install Unreal Engine 5.8 or newer in the Epic Games Launcher; unreal-project then sets up a project"
   else
@@ -259,17 +262,73 @@ unreal_skills() {
   if ((${#links[@]})); then unreal_unseen "$1" "${links[@]}"; fi
 }
 
+# unreal_debugger: the debugger in the projects unreal writes for vs code: codelldb, as microsoft's isn't let into
+# vscodium. it's a build setting of yours, so the editor's own refresh keeps to it. one you chose stays
+unreal_debugger() {
+  local file=${XDG_CONFIG_HOME:-$HOME/.config}/"Unreal Engine/UnrealBuildTool/BuildConfiguration.xml" text
+  local setting='  <VSCodeProjectFileGenerator>
+    <LinuxDebuggerType>lldb</LinuxDebuggerType>
+  </VSCodeProjectFileGenerator>
+'
+  have codium || return 0
+  if [[ ! -s $file ]]; then
+    mkdir -p "${file%/*}"
+    printf '%s\n' '<?xml version="1.0" encoding="utf-8" ?>' \
+      '<Configuration xmlns="https://www.unrealengine.com/BuildConfiguration">' '</Configuration>' >"$file"
+  fi
+  text=$(<"$file")
+  [[ $text != *"<LinuxDebuggerType>"* ]] || return 0
+  if [[ $text != *"</Configuration>"* ]]; then
+    warn "$file isn't as unreal writes it, so it's left as it is; set LinuxDebuggerType to lldb in it to debug in vscodium"
+    return 0
+  fi
+  say "setting unreal's projects to debug in vscodium"
+  unreal_write "$file" "${text%</Configuration>*}$setting</Configuration>" ||
+    warn "$file is read-only, so unreal's projects won't debug in vscodium"
+}
+
+# unreal_workspace <engine> <.uproject>: the workspace unreal opens in vscodium, made as the editor makes it, with the
+# project and the engine in it. only on linux does the editor look for vs code by a name that vscodium can have
+# (fedora/home/unreal/.local/bin/code)
+unreal_workspace() {
+  local project name settings ignore="" had=0
+  project=$(dirname "$2") name=$(basename "$2" .uproject)
+  [[ -d $project/Source && $(os_id) != macos ]] && have codium || return 0
+  unreal_debugger
+  say "making the project's workspace for vscodium"
+  # it writes over this one, which other programs read too
+  if [[ -f $project/.ignore ]]; then had=1 ignore=$(<"$project/.ignore"); fi
+  if ! quiet "$1/Engine/Build/BatchFiles/Linux/GenerateProjectFiles.sh" -VSCode "-project=$2" -game -rocket ||
+    [[ ! -f $project/$name.code-workspace ]]; then
+    warn "couldn't make the workspace; in Unreal, Tools > Refresh Visual Studio Code Project makes it too"
+  fi
+  if ((had)); then printf '%s\n' "$ignore" >"$project/.ignore"; fi
+  settings=$project/.vscode/settings.json
+  if [[ ! -e $settings ]]; then
+    mkdir -p "${settings%/*}"
+    # vscodium formats as it saves, and with no style of the project's own that's llvm's, over all of unreal's
+    jq -n --arg types "$1/Engine/Extras/LLDBDataFormatters/UEDataFormatters_2ByteChars.py" \
+      --argjson style "$([[ -e $project/.clang-format ]] && echo true || echo false)" '
+      {"lldb.launch.initCommands": ["command script import \"\($types)\""]}
+      + if $style then {} else {"[cpp]": {"editor.formatOnSave": false}} end' >"$settings"
+    unreal_unseen "$project" .vscode/settings.json
+  fi
+  unreal_unseen "$project" "$name.code-workspace" .vscode/c_cpp_properties.json \
+    .vscode/compileCommands_{Default,"$name"}{,.json}
+  if ((!had)); then unreal_unseen "$project" .ignore; fi
+}
+
 # unreal_clangd <engine> <.uproject>: compile_commands.json, which neovim's and vscodium's c++ server reads
 unreal_clangd() {
   local project name os=Linux
   project=$(dirname "$2") name=$(basename "$2" .uproject)
   [[ -d $project/Source ]] || return 0
   if [[ $(os_id) == macos ]]; then os=Mac; fi
-  say "listing the project's c++ for neovim, which can take some minutes"
+  say "listing the project's c++ for neovim and vscodium, which can take some minutes"
   if quiet "$1/Engine/Build/BatchFiles/$os/Build.sh" -mode=GenerateClangDatabase "-project=$2" -game -engine \
     "${name}Editor" "$os" Development "-OutputDir=$project" && [[ -f $project/compile_commands.json ]]; then
     unreal_unseen "$project" compile_commands.json
   else
-    warn "couldn't list the project's c++, so neovim has no completion in it yet; build the project once, then run unreal-project again"
+    warn "couldn't list the project's c++, so there's no completion in it yet; build the project once, then run unreal-project again"
   fi
 }

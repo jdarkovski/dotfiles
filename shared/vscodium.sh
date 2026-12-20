@@ -1,4 +1,4 @@
-# shared/vscodium.sh: vscodium's extensions, from open vsx, and c#'s debugger on an apple silicon mac; its
+# shared/vscodium.sh: vscodium's extensions, from open vsx, with c++'s debugger, and c#'s on an apple silicon mac; its
 # settings are linked
 # shellcheck shell=bash
 
@@ -11,6 +11,7 @@ vscodium_install() {
     say "installing vscodium's $id"
     if quiet codium --install-extension "$id"; then installed_note extension "$id"; else warn "couldn't install $id"; fi
   done < <(list "$DOTFILES/shared/vscodium-extensions.txt")
+  vscodium_codelldb
   vscodium_netcoredbg
 }
 
@@ -20,7 +21,39 @@ vscodium_update() {
   while read -r id; do
     quiet codium --install-extension "$id" --force || warn "couldn't update $id"
   done < <(list "$DOTFILES/shared/vscodium-extensions.txt")
+  vscodium_codelldb
   vscodium_netcoredbg
+}
+
+# vscodium_codelldb: c++'s debugger. open vsx has only a shell of its extension, which gets the rest once you've said yes
+# in vscodium, and until then there's no debugger. this puts in the whole one, of the same version, from its own
+# releases, checked against the checksum github publishes
+vscodium_codelldb() {
+  local dir platform version url digest tmp
+  dir=$(printf '%s\n' "$HOME"/.vscode-oss/extensions/vadimcn.vscode-lldb-* | sort -V | tail -n 1)
+  [[ -f $dir/package.json ]] || return 0
+  version=$(jq -r .version "$dir/package.json") || return 0
+  # while vscodium is open the shell stays beside the whole one
+  if compgen -G "$HOME/.vscode-oss/extensions/vadimcn.vscode-lldb-$version*/adapter/codelldb" >/dev/null; then return 0; fi
+  case $(uname -m) in
+    x86_64) platform=x64 ;;
+    aarch64 | arm64) platform=arm64 ;;
+    *) return 0 ;;
+  esac
+  if [[ $(os_id) == macos ]]; then platform=darwin-$platform; else platform=linux-$platform; fi
+  say "getting vscodium's c++ debugger"
+  tmp=$(mktemp -d)
+  IFS=$'\t' read -r url digest < <(gh_release vadimcn/codelldb "v$version" 2>/dev/null |
+    jq -r --arg name "codelldb-$platform.vsix" \
+      '.assets[] | select(.name == $name) | [.browser_download_url, (.digest // "")] | @tsv') || url=""
+  if [[ -z $url ]] || ! fetch "$url" "$tmp/codelldb.vsix"; then
+    warn "couldn't download the c++ debugger; vscodium offers to when you open it"
+  elif [[ ${digest:-} != sha256:* || $(sha256sum "$tmp/codelldb.vsix" | awk '{ print $1 }') != "${digest#sha256:}" ]]; then
+    warn "the c++ debugger that came down isn't the one github has, so it isn't installed"
+  else
+    quiet codium --install-extension "$tmp/codelldb.vsix" || warn "couldn't install vscodium's c++ debugger"
+  fi
+  rm -rf "$tmp"
 }
 
 # vscodium_netcoredbg: c#'s debugger on an apple silicon mac. homebrew has no netcoredbg and mason's is

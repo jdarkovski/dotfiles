@@ -12,7 +12,7 @@ programming/chromium|Chromium||A second browser, which Claude drives too|A secon
 game-dev|Game dev|programming/languages|Godot, Unity, Unreal, Bevy and Blockbench|Godot, Unity, Unreal, Bevy and Blockbench
 game-dev/godot|Godot||The engine, its Neovim setup and Claude’s tools|The engine, its Neovim setup and Claude’s tools
 game-dev/unity|Unity||Unity Hub, its command line and Claude’s tools|Unity Hub, its command line and Claude’s tools
-game-dev/unreal|Unreal Engine||You download it from Epic; this sets it up for Claude|Epic’s launcher, and Claude’s tools
+game-dev/unreal|Unreal Engine|programming/vscodium|You download it from Epic; this sets it up for Claude|Epic’s launcher, and Claude’s tools
 game-dev/bevy|Bevy||What its games build with, and Claude’s tools|Claude’s tools for it
 game-dev/blockbench|Blockbench||Low-poly and voxel models|Low-poly and voxel models
 gaming|Gaming||Steam, Proton-GE, Lutris, Heroic and Prism Launcher|Steam, Heroic and Prism Launcher

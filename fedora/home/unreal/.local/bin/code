@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# code: vscodium, by vs code's name. unreal looks for an editor by that name alone, and opens no c++ project without one.
+# vs code itself, where it's installed too, is the one that runs
+set -euo pipefail
+me=$(readlink -f "${BASH_SOURCE[0]}")
+mapfile -t others < <(type -aP code)
+for other in "${others[@]}"; do
+  if [[ $(readlink -f "$other") != "$me" ]]; then exec "$other" "$@"; fi
+done
+exec codium "$@"

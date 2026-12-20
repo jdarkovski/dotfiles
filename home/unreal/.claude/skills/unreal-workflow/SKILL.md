@@ -16,9 +16,12 @@ skills (`ue-…`: how to write each system). This skill says how to work here. W
    Epic's `unreal-mcp-proxy`) or the `ue-`
    skills aren't there. Then Claude has to be started again in the project's folder to see them. Run it again after
    adding a class or a module, so the list C++ completion reads is up to date.
-3. The `ue-` skills were checked against Unreal 5.8. Read the engine's version in `ENGINE/Engine/Build/Build.version`, and
+3. On Fedora, C++ opens in VSCodium: Unreal looks for a `code` command, and `~/.local/bin/code` runs VSCodium. "To open
+   this project you must first install VS Code" means that command is missing: `dot update` links it. Don't install VS
+   Code. `unreal-project` makes `<Project>.code-workspace`, and F5 in it debugs with CodeLLDB.
+4. The `ue-` skills were checked against Unreal 5.8. Read the engine's version in `ENGINE/Engine/Build/Build.version`, and
    check an API in the engine's own headers (`ENGINE/Engine/Source`) when it's newer.
-4. Git: a new project needs `git init -b main`, Git LFS for `*.uasset` and `*.umap` **before** the first commit, and
+5. Git: a new project needs `git init -b main`, Git LFS for `*.uasset` and `*.umap` **before** the first commit, and
    `Binaries/`, `DerivedDataCache/`, `Intermediate/` and `Saved/` ignored.
 
 ## C++ or Blueprint

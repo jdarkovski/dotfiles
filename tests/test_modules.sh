@@ -461,6 +461,8 @@ ok "what came along is said" grep -qF "Rattle needs Languages and Claude Code, s
 eq "space on extras opens it, and turns nothing on" "ok" "$(pick 'jjjjj hj\n')"
 eq "an app brings what it needs" "ok programming programming/languages game-dev game-dev/godot" "$(pick 'jl hjjjjj\n')"
 eq "all, then none" "ok" "$(pick 'aak\n' social)"
+eq "unreal brings vscodium" "programming programming/languages programming/vscodium game-dev game-dev/unreal" "$(load fedora; modules_with game-dev/unreal | words)"
+
 # a small terminal: nothing is drawn past its height, where each redraw would leave lines behind, and the row you're on
 # is always there
 sed -i '/^stty rows/d' "$T/pick.sh"

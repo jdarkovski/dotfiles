@@ -6,6 +6,12 @@
   ],
   "editor.formatOnSave": true,
   "editor.selectionClipboard": false,
+  "files.associations": {
+    "*.uproject": "json",
+    "*.uplugin": "json",
+    "*.usf": "hlsl",
+    "*.ush": "hlsl"
+  },
   "workbench.colorTheme": "Kanagawa Dragon",
   "[gdscript]": {
     "editor.insertSpaces": false,

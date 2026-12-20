@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # unreal-project [path]: sets up an unreal project (the one at path, or here: this folder, a parent, or ./game) for
-# claude and neovim: epic's mcp server on and starting with the editor, claude told where it is, the c++ skills, and
-# the list of its c++ that neovim reads. it can be run again at any time, and should be after adding a class or module
+# claude, vscodium and neovim: epic's mcp server on and starting with the editor, claude told where it is, the c++
+# skills, the workspace unreal opens in vscodium, and the list of its c++ that completion reads. it can be run again at any time, and should be after adding a class or module
 set -euo pipefail
 dotfiles=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../..
 # shellcheck source-path=SCRIPTDIR source=../../../../lib.sh
@@ -26,6 +26,7 @@ if module_on claude; then
   unreal_mcp "$project"
   unreal_skills "$project"
 fi
+unreal_workspace "$engine" "$file"
 unreal_clangd "$engine" "$file"
 todo_print
 next="Open it in Unreal"

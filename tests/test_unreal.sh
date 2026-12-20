@@ -16,7 +16,16 @@ engine() {
   printf '{"MajorVersion": %s, "MinorVersion": %s, "PatchVersion": %s}\n' "$2" "$3" "$4" >"$1/Engine/Build/Build.version"
   printf '#!/bin/sh\n' >"$1/Engine/Binaries/Linux/UnrealEditor"
   printf '#!/bin/bash\necho "Build.sh $*" >>"$T/calls"\nfor a; do [[ $a != -OutputDir=* ]] || echo "[]" >"${a#*=}/compile_commands.json"; done\n' >"$1/Engine/Build/BatchFiles/Linux/Build.sh"
-  chmod +x "$1/Engine/Binaries/Linux/UnrealEditor" "$1/Engine/Build/BatchFiles/Linux/Build.sh"
+  cat >"$1/Engine/Build/BatchFiles/Linux/GenerateProjectFiles.sh" <<'GEN'
+#!/bin/bash
+echo "GenerateProjectFiles.sh $*" >>"$T/calls"
+for a; do [[ $a != -project=* ]] || project=${a#*=}; done
+dir=$(dirname "$project")
+mkdir -p "$dir/.vscode/compileCommands_Default"
+echo '{}' | tee "${project%.uproject}.code-workspace" "$dir/.vscode/c_cpp_properties.json" >"$dir/.vscode/compileCommands_Default/x.rsp"
+echo /Content >"$dir/.ignore"
+GEN
+  chmod +x "$1/Engine/Build/BatchFiles/Linux/GenerateProjectFiles.sh" "$1/Engine/Binaries/Linux/UnrealEditor" "$1/Engine/Build/BatchFiles/Linux/Build.sh"
 }
 install=$REPO/fedora/home/unreal/.local/bin/unreal-install
 project=$REPO/home/unreal/.local/bin/unreal-project
@@ -89,6 +98,19 @@ echo png >"$opt/UnrealEngine/Engine/Source/Runtime/Launch/Resources/UE_Icon.png"
 ok "the editor has its icon" grep -qx 'Icon=unreal-engine' "$entry"
 (load fedora; unreal_install >/dev/null; eq "with an engine there's nothing to say" "" "${TODOS[*]:-}")
 
+# vscodium, by the one name unreal looks for, as it looks for it; vs code itself goes before it where it's there
+stub codium 'echo "codium $*" >>"$T/calls"'
+mkdir -p "$T/only" "$T/real"
+ln -s "$REPO/fedora/home/unreal/.local/bin/code" "$T/only/code"
+found=$(PATH=$T/only:$PATH /usr/bin/env bash -c "type -p code")
+eq "unreal finds it" "$T/only/code" "$found"
+PATH=$T/only:$PATH "$found" "/a b/Game.code-workspace" -g "/a b/x.cpp:3:1"
+called "codium /a b/Game.code-workspace -g /a b/x.cpp:3:1"
+printf '#!/bin/sh\necho "vs code $*" >>"$T/calls"\n' >"$T/real/code"
+chmod +x "$T/real/code"
+PATH=$T/only:$PATH:$T/real "$found" here
+called "vs code here"
+
 # a project
 game=$HOME/My\ Game
 mkdir -p "$game/Source/MyGame" "$game/.claude/skills"
@@ -126,9 +148,37 @@ eq "git doesn't see them" "" "$(git -C "$game" status --porcelain --untracked-fi
 ok "what you hid stays hidden" grep -qx '\*.secret' "$game/.git/info/exclude"
 called "Build.sh -mode=GenerateClangDatabase -project=$game/MyGame.uproject"
 ok "neovim has its c++ list" test -f "$game/compile_commands.json"
-before=$(cat "$game/MyGame.uproject" "$game/.mcp.json" "$saved"/*.ini "$game/.git/info/exclude" | cksum)
+called "GenerateProjectFiles.sh -VSCode -project=$game/MyGame.uproject -game -rocket"
+ok "the workspace unreal opens" test -f "$game/MyGame.code-workspace"
+no "nor does git see what it's made of" grep -qE 'vscode|workspace|\.ignore' <<<"$(git -C "$game" status --porcelain --untracked-files=all)"
+xml="$HOME/.config/Unreal Engine/UnrealBuildTool/BuildConfiguration.xml"
+ok "with the debugger vscodium has" grep -q '<LinuxDebuggerType>lldb</LinuxDebuggerType>' "$xml"
+ok "which can read unreal's types" grep -q 'UEDataFormatters_2ByteChars.py' "$game/.vscode/settings.json"
+eq "and c++ isn't put in another style as you save" false "$(jq '."[cpp]"."editor.formatOnSave"' "$game/.vscode/settings.json")"
+before=$(cat "$game/MyGame.uproject" "$game/.mcp.json" "$saved"/*.ini "$game/.git/info/exclude" "$xml" | cksum)
+echo '{"mine": 1}' >"$game/.vscode/settings.json"
+echo mine >"$game/.ignore"
 setup >/dev/null
-eq "a second run changes nothing" "$before" "$(cat "$game/MyGame.uproject" "$game/.mcp.json" "$saved"/*.ini "$game/.git/info/exclude" | cksum)"
+eq "your settings stay" '{"mine": 1}' "$(cat "$game/.vscode/settings.json")"
+eq "and your .ignore" mine "$(cat "$game/.ignore")"
+# build settings of your own get the debugger added, and one you chose stays
+printf '<Configuration xmlns="u">\n  <A><B>1</B></A>\n</Configuration>\n' >"$xml"
+setup >/dev/null
+ok "yours" grep -q '<A><B>1</B></A>' "$xml"
+eq "with it inside" "</Configuration>" "$(tail -n 1 "$xml")"
+ok "once" test "$(grep -c LinuxDebuggerType "$xml")" = 1
+printf '<Configuration xmlns="u"><V><LinuxDebuggerType>gdb</LinuxDebuggerType></V></Configuration>\n' >"$xml"
+setup >/dev/null
+no "your choice" grep -q lldb "$xml"
+rm "$xml"
+setup >/dev/null
+eq "a second run changes nothing" "$before" "$(cat "$game/MyGame.uproject" "$game/.mcp.json" "$saved"/*.ini "$game/.git/info/exclude" "$xml" | cksum)"
+# a project with a style of its own is saved in it
+rm "$game/.vscode/settings.json"
+echo 'BasedOnStyle: LLVM' >"$game/.clang-format"
+setup >/dev/null
+eq "its own" null "$(jq '."[cpp]"' "$game/.vscode/settings.json")"
+rm "$game/.clang-format"
 
 # a project with no servers yet, which is most of them, and one on epic's proxy
 rm "$game/.mcp.json"
@@ -227,3 +277,4 @@ rmdir "$game/Source"
 : >"$T/calls"
 (cd "$game" && "$project" >/dev/null 2>&1)
 not_called "Build.sh"
+not_called "GenerateProjectFiles.sh"

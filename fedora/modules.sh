@@ -139,7 +139,7 @@ os_modules() {
     "vscodium_install|VSCodium|programming/vscodium game-dev claude" \
     "godot_install|Godot|game-dev/godot" \
     "unity_install|Unity|game-dev/unity" \
-    "unreal_install|Unreal Engine|game-dev/unreal" \
+    "unreal_install|Unreal Engine|game-dev/unreal programming/vscodium" \
     "claude_install|Claude Code|claude programming/chromium game-dev creative/blender rattle" \
     "rattle_install|Rattle|rattle" \
     "gnome_look_install|Desktop look|look" \

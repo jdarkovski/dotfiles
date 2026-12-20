@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- On Fedora, Unreal opens C++ projects in VSCodium. It said "To open this project you must first install VS Code", as it
+  looks for a `code` command and nothing else; `code` now runs VSCodium, or VS Code itself where you have it.
+  `unreal-project` makes the workspace Unreal opens, set to debug with the debugger VSCodium can have, and VSCodium is
+  turned on along with Unreal.
+- VSCodium colours Unreal's shaders (`.usf`, `.ush`) and reads `.uproject` and `.uplugin` files as JSON.
+
+### Fixed
+
+- VSCodium's C and C++ debugger is there from the start. Open VSX has only a shell of it, which asked to download the rest.
+
 ## [2.1.0] - 2026-12-20
 
 ### Added
