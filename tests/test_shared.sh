@@ -253,6 +253,23 @@ elif [[ "$*" == *"remove"* ]]; then touch "$T/removed"; fi'
   not_called "mcp add"
   rm -rf "$APPS/Chromium.app"
 )
+# chromium gone while claude stays: a server on it moves to playwright's own, and one on a browser that's there stays
+(
+  load macos
+  stub npx
+  stub claude 'if [[ "$*" == "mcp get playwright" ]]; then
+  [[ -e $T/removed ]] && exit 1
+  printf "playwright:\n  Args: -y @playwright/mcp@latest --browser chromium --isolated --executable-path $(cat "$T/browser")\n"
+elif [[ "$*" == *"remove"* ]]; then touch "$T/removed"; fi'
+  rm -f "$T/removed"
+  echo /bin/sh >"$T/browser"
+  claude_playwright "$T/none" >/dev/null
+  not_called "mcp remove"
+  echo "$T/gone/chromium-browser" >"$T/browser"
+  claude_playwright "$T/none" >/dev/null
+  called "claude mcp remove --scope user playwright"
+  grep -qx "claude mcp add --scope user playwright -- npx -y @playwright/mcp@latest --browser chromium --isolated" "$T/calls" || fail "on playwright's own again"
+)
 
 # a flatpak installed for the whole system isn't installed again
 (

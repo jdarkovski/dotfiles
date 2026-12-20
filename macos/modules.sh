@@ -69,13 +69,19 @@ module_os_remove() {
   fi
 }
 
-# modules_before: what a module set up, undone while its links and programs are still there
+# modules_before: what a module set up, undone while its links and programs are still there. unity opens scripts in
+# vscodium, so it has its own editor back when either goes, and neovim uses the debugger that vscodium brings, so that
+# goes with the last of the two
 modules_before() {
-  local id
+  local id want=" ${MODULES_WANT[*]} "
   for id in $MODULES_REMOVED; do
     case $id in
+      programming/vscodium)
+        if [[ $want == *" game-dev/unity "* ]]; then unity_uninstall programming/vscodium; fi
+        if [[ $want != *" programming/languages "* ]]; then vscodium_uninstall; fi
+        ;;
       programming/languages)
-        vscodium_uninstall
+        if [[ $want != *" programming/vscodium "* ]]; then vscodium_uninstall; fi
         if [[ -d $APPS/Xcode.app ]]; then todo "Xcode stays; if you don't want it, put it in the Trash yourself"; fi
         ;;
       game-dev/godot) godot_uninstall ;;
@@ -120,8 +126,8 @@ os_modules() {
     "neovim_install|Neovim|programming/languages" \
     "vscodium_install|VSCodium|programming/vscodium game-dev claude" \
     "godot_install|Godot|game-dev/godot" \
-    "unity_install|Unity|game-dev/unity" \
-    "claude_install|Claude Code|claude game-dev creative/blender" \
+    "unity_install|Unity|game-dev/unity programming/vscodium" \
+    "claude_install|Claude Code|claude programming/chromium game-dev creative/blender" \
     "look_install|Desktop look|look" \
     "llm_install|Local AI|local-ai")
   run_steps "${steps[@]}"

@@ -319,6 +319,45 @@ on look
   no "a module that isn't there" eval '(modules_set nonsense 2>/dev/null)'
 )
 
+# what one part set up for another: claude's browser server is on chromium, and on a mac unity opens vscodium
+on look programming claude
+eq "chromium off" "modules_before modules_switch link_home modules_after claude_install" "$(change look programming/languages programming/vscodium claude)"
+eq "chromium on" "modules_switch modules_system apps_modules link_home claude_install" "$(change look programming claude)"
+before() (
+  load macos
+  unity_uninstall() { echo "unity ${1:-itself}"; }
+  godot_uninstall() { :; }
+  vscodium_uninstall() { echo debugger; }
+  MODULES_REMOVED=" $1 "
+  # shellcheck disable=SC2086 # the ids are words
+  mapfile -t MODULES_WANT < <(modules_with $2)
+  modules_before | words
+)
+eq "vscodium off with unity on" "unity programming/vscodium" "$(before programming/vscodium "programming/languages game-dev/unity")"
+eq "both off" "debugger unity itself" "$(before "programming/vscodium game-dev/unity" look)"
+eq "languages off, and vscodium has the debugger still" "" "$(before programming/languages programming/vscodium)"
+eq "vscodium off, and neovim has it still" "" "$(before programming/vscodium programming/languages)"
+(
+  load macos
+  MODULES_CHANGING=1
+  unity_running() { return 0; }
+  stub defaults "echo $(load macos; unity_code_link)"
+  unity_uninstall programming/vscodium 2>/dev/null
+  eq "unity open: vscodium is what's left to do" programming/vscodium "${MODULES_AGAIN[*]}"
+)
+# a change from before parts that was cut short names modules alone, which means all of each
+(
+  load fedora
+  mkdir -p "${UNFINISHED%/*}"
+  echo social >"$UNFINISHED"
+  eq "all its parts" "social social/discord social/spotify social/obsidian" "$(modules_unfinished | words)"
+  printf 'social\nsocial/spotify\n' >"$UNFINISHED"
+  eq "and one from since, its own" "social social/spotify" "$(modules_unfinished | words)"
+  echo gaming >"$UNFINISHED"
+)
+on look gaming
+eq "so it's carried on with" "modules_switch modules_system apps_modules link_home gaming_install" "$(change look gaming)"
+
 # it asks only about open apps that the change touches
 (
   load fedora

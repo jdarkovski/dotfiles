@@ -180,11 +180,17 @@ claude_chromium() {
 
 # claude_playwright <playwright's browser folder>: the browser server, on the chromium that's installed.
 # playwright's own build is for a machine without one: each playwright release wants its own, so a new
-# release has none until the next dot update. the server earlier dotfiles added, on that build, is replaced
+# release has none until the next dot update. the server earlier dotfiles added, on that build, is replaced, and so
+# is one on a chromium that's been uninstalled
 claude_playwright() {
   local chromium args old="-y @playwright/mcp@latest --browser chromium --isolated"
   chromium=$(claude_chromium)
+  args=$(claude mcp get playwright 2>/dev/null </dev/null | sed -n 's/^ *Args: //p') || args=""
   if [[ -z $chromium ]]; then
+    if [[ $args == "$old --executable-path "* && ! -x ${args#"$old --executable-path "} ]]; then
+      say "moving claude's playwright to a chromium of its own"
+      claude mcp remove --scope user playwright >/dev/null 2>&1 </dev/null || warn "couldn't remove claude's playwright server"
+    fi
     if ! compgen -G "$1/chromium-*" >/dev/null; then
       say "installing chromium for playwright"
       quiet npx -y @playwright/mcp@latest install-browser chromium || warn "couldn't install playwright's chromium"
@@ -193,7 +199,6 @@ claude_playwright() {
     claude_server playwright -- npx $old
     return
   fi
-  args=$(claude mcp get playwright 2>/dev/null </dev/null | sed -n 's/^ *Args: //p') || args=""
   if [[ $args == "$old" ]]; then
     say "moving claude's playwright to the installed chromium"
     claude mcp remove --scope user playwright >/dev/null 2>&1 </dev/null || warn "couldn't remove claude's playwright server"

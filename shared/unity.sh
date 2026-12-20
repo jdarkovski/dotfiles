@@ -69,17 +69,18 @@ unity_ready() {
     todo "install a Unity Editor in Unity Hub (these dotfiles were checked with 6000.6), and accept its terms when it first opens"
 }
 
-# unity_uninstall: unity's own script editor and terminal again, where install set neovim and
-# x-terminal-emulator, as uninstall removes x-terminal-emulator; only while unity is closed
+# unity_uninstall [part]: unity's own script editor and terminal again, where install set neovim and
+# x-terminal-emulator, as uninstall removes x-terminal-emulator; only while unity is closed, and otherwise the part
+# that's going, unity unless it says another, is left to do again
 unity_uninstall() {
-  local prefs=${XDG_DATA_HOME:-$HOME/.local/share}/unity3d/prefs json term app link
+  local prefs=${XDG_DATA_HOME:-$HOME/.local/share}/unity3d/prefs json term app link part=${1:-game-dev/unity}
   if [[ $(os_id) == macos ]]; then
     link=$(unity_code_link)
     app=$(defaults read com.unity3d.UnityEditor5.x kScriptsDefaultApp 2>/dev/null) || app=""
     [[ $app == "$link" ]] || return 0
     if unity_running; then
-      warn "Unity is open, so it still opens scripts in VSCodium: close it and run $(undo_again game-dev/unity)"
-      MODULES_AGAIN+=(game-dev/unity)
+      warn "Unity is open, so it still opens scripts in VSCodium: close it and run $(undo_again "$part")"
+      MODULES_AGAIN+=("$part")
       return 0
     fi
     say "giving unity its own script editor back"
@@ -94,8 +95,8 @@ unity_uninstall() {
   app=$(unity_pref kScriptsDefaultApp)
   [[ $term == x-terminal-emulator || $app == */nvim ]] || return 0
   if unity_running; then
-    warn "Unity is open, so it still opens scripts in Neovim: close it and run $(undo_again game-dev/unity)"
-    MODULES_AGAIN+=(game-dev/unity)
+    warn "Unity is open, so it still opens scripts in Neovim: close it and run $(undo_again "$part")"
+    MODULES_AGAIN+=("$part")
     return 0
   fi
   say "giving unity its own script editor back"

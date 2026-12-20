@@ -418,7 +418,17 @@ modules_turning() {
   done
 }
 
-modules_unfinished() { if [[ -f $UNFINISHED ]]; then cat "$UNFINISHED"; fi; }
+# modules_unfinished: the modules and parts of a change that was cut short. a module named without any of its parts,
+# as they were before there were parts, is all of it
+modules_unfinished() {
+  local id
+  local -a left
+  [[ -f $UNFINISHED ]] || return 0
+  mapfile -t left <"$UNFINISHED"
+  for id in "${left[@]}"; do
+    if [[ " ${left[*]}" == *" $id/"* ]]; then echo "$id"; else module_whole "$id"; fi
+  done
+}
 
 # modules_leave [module]...: the ones the next dot modules carries on with
 modules_leave() {
