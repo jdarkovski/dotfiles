@@ -124,7 +124,7 @@ const Window = GObject.registerClass(
 class Window extends Adw.ApplicationWindow {
     _init(application) {
         super._init({
-            application, title: 'Update', default_width: 460, default_height: 690,
+            application, title: 'Update', default_width: 460, default_height: 750,
             width_request: 360, height_request: 480,
         });
         this._rows = [];

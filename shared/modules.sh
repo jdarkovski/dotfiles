@@ -10,8 +10,10 @@ MODULES_AGAIN=()
 # what the change that's being made turns on and off, the ids with spaces around them
 MODULES_ADDED="" MODULES_REMOVED=""
 
-# module_list: every module's id, one a line
-module_list() { list "$DOTFILES/shared/modules.txt" | cut -d'|' -f1; }
+# module_list: the id of every module there is on this os, one a line
+module_list() {
+  list "$DOTFILES/shared/modules.txt" | awk -F'|' -v n="$([[ $(os_id) == macos ]] && echo 5 || echo 4)" '$n != "" { print $1 }'
+}
 
 # module_field <module> <name|needs|what>: one of its fields in modules.txt
 module_field() {
@@ -104,7 +106,7 @@ installed_forget() {
 modules_first() {
   local -a all picked
   [[ ! -f $(modules_file) ]] || return 0
-  mapfile -t all < <(module_list)
+  mapfile -t all < <(modules_on)
   if [[ -L $HOME/.local/bin/dot ]]; then
     modules_note_all
     # the languages have a file of their own now, which mise needs before the update's later steps link it
@@ -203,6 +205,7 @@ module_item_here() {
         godot) [[ $(os_id) != macos && -x $HOME/.local/bin/godot ]] ;;
         unity-cli) [[ -x $HOME/.local/bin/unity ]] ;;
         lm-studio) [[ $(os_id) != macos && -x ${LMSTUDIO:-} ]] ;;
+        rattle) [[ -n ${RATTLE:-} && -d $RATTLE ]] ;;
       esac
       ;;
     *) module_os_item_here "$1" "$2" ;;
@@ -222,6 +225,7 @@ module_item_name() {
       godot) echo "Godot" ;;
       unity-cli) echo "Unity CLI" ;;
       lm-studio) echo "LM Studio" ;;
+      rattle) echo "Rattle" ;;
     esac ;;
     *) module_os_item_name "$1" "$2" ;;
   esac
@@ -282,6 +286,7 @@ module_tool_remove() {
       rm -rf "${LMSTUDIO%/*}"
       rm -f "$share/applications/ai.elementlabs.lmstudio.desktop"
       ;;
+    rattle) rattle_remove ;;
   esac
 }
 

@@ -38,6 +38,7 @@ snapper
 # toolchains (mise brings node, bun, go, java, kotlin, zig and sesh)
 mise
 rustup @programming
+bazelisk @rattle   # its programs are built and proved with bazel
 uv @programming
 dotnet-sdk-10.0 @programming
 gcc

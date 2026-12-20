@@ -44,7 +44,7 @@ tags=$(sed 's/#.*//' "$REPO"/{shared,fedora,macos}/*.txt | grep -oE '[[:space:]]
   load fedora
   for tag in $tags; do ok "$tag is a module" grep -qxF "$tag" <<<"$(module_list)"; done
   for id in $(module_list); do
-    for os in fedora macos; do DOT_OS=$os; ok "$id says what it is on $os" test -n "$(module_field "$id" what)"; done
+    ok "$id says what it is" test -n "$(module_field "$id" what)"
     for need in $(module_field "$id" needs); do ok "$id needs a module" grep -qxF "$need" <<<"$(module_list)"; done
   done
   DOT_OS=fedora
@@ -61,9 +61,13 @@ tags=$(sed 's/#.*//' "$REPO"/{shared,fedora,macos}/*.txt | grep -oE '[[:space:]]
 # what needs what
 (
   load fedora
+  eq "rattle brings claude, and that programming" "programming claude rattle" "$(modules_with rattle | words)"
   eq "game dev brings programming" "programming game-dev" "$(modules_with game-dev | words)"
-  eq "programming takes the ones that need it" "programming game-dev claude" "$(modules_needing programming | words)"
+  eq "programming takes the ones that need it" "programming game-dev claude rattle" "$(modules_needing programming | words)"
   eq "gaming takes none" gaming "$(modules_needing gaming | words)"
+  ok "rattle can be picked on fedora" grep -qx rattle <<<"$(module_list)"
+  no "and isn't there on a mac" grep -qx rattle <<<"$(DOT_OS=macos module_list)"
+  eq "the mac has the rest" "$all" "$(DOT_OS=macos module_list | words)"
   eq "minus" "a c" "$(modules_minus "a b c" b d | words)"
 )
 
@@ -179,7 +183,7 @@ change() (
   open_apps_ask() { :; }
   for f in modules_before modules_remove modules_system apps_modules link_home modules_after toolchains_install \
     neovim_install vscodium_install godot_install unity_install claude_install gnome_look_install \
-    gnome_dev_install gaming_install llm_install; do
+    gnome_dev_install gaming_install llm_install rattle_install; do
     eval "$f() { echo $f; }"
   done
   eval "real_$(declare -f modules_switch)"
@@ -196,6 +200,9 @@ eq "turning game dev on" "modules_switch modules_system apps_modules link_home v
 eq "it's on, with what it needs" "look programming game-dev" "$(load fedora; modules_on | words)"
 eq "turning the look off" "modules_before modules_switch link_home modules_after" "$(change game-dev)"
 eq "programming off" "modules_before modules_switch link_home modules_after" "$(change)"
+eq "rattle" "modules_switch modules_system apps_modules link_home toolchains_install neovim_install vscodium_install claude_install rattle_install" "$(change rattle)"
+eq "rattle off" "modules_before modules_switch link_home modules_after claude_install" "$(change programming claude)"
+change >/dev/null
 eq "nothing is on" "" "$(load fedora; modules_on | words)"
 eq "nothing to change" "" "$(change)"
 # a change that's cut short is carried on with, whichever way it went, and a whole one leaves nothing behind

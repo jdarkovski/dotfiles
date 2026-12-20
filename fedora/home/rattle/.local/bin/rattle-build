@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# rattle-build: builds rattle's compiler from the copy of its repo that the dotfiles keep, and puts it in
+# ~/.local/bin/rattle. it takes four to six hours on 12 cores, so it's yours to start, and the computer stays
+# awake until it's done
+set -euo pipefail
+
+repo=${XDG_DATA_HOME:-$HOME/.local/share}/claude-skills/rattle
+built=$repo/rattle/build/built
+log=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/rattle-build.log
+
+die() {
+  echo "rattle-build: $*" >&2
+  exit 1
+}
+
+[[ -d $repo/.git ]] || die "Rattle isn't here: turn it on with dot modules on rattle"
+commit=$(git -C "$repo" rev-parse HEAD)
+if [[ -x $repo/rattle/build/rattle && $(cat "$built" 2>/dev/null) == "$commit" ]]; then
+  ln -sfn "$repo/rattle/build/rattle" "$HOME/.local/bin/rattle"
+  echo "Rattle's compiler is built already."
+  exit 0
+fi
+
+memory=$(awk '$1 == "MemTotal:" { print int($2 / 1048576 + 0.5) }' "${MEMINFO:-/proc/meminfo}")
+((memory >= 30)) || die "the build needs 32 GB of memory, and this computer has $memory GB"
+free=$(df --output=avail -BG "$repo" | tail -n 1 | tr -dc 0-9)
+((free >= 20)) || die "the build needs about 20 GB of free disk space, and there's $free GB"
+command -v rustup >/dev/null || die "rustup isn't here: run dot install"
+
+mkdir -p "${log%/*}" "$HOME/.local/bin"
+echo "Building Rattle's compiler. It takes hours and can be silent for one of them. Leave this terminal open."
+echo "What it says is kept in $log"
+(cd "$repo/antt" && rustup target add x86_64-unknown-linux-musl)
+# the computer stays awake; where that can't be asked for, the build runs all the same
+awake=()
+if systemd-inhibit --what=sleep:idle true 2>/dev/null; then
+  awake=(systemd-inhibit --what=sleep:idle --who=rattle-build --why="Building Rattle's compiler")
+fi
+if ! "${awake[@]}" "$repo/rattle/bootstrap.sh" 2>&1 | tee "$log"; then
+  die "the build stopped; the end of $log says why. Running rattle-build again starts it over"
+fi
+echo "$commit" >"$built"
+ln -sfn "$repo/rattle/build/rattle" "$HOME/.local/bin/rattle"
+echo "Rattle's compiler is ready: rattle"

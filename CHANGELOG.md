@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- Rattle, Anthropic's language for programs with machine-checked proofs, as a module on Fedora that's off unless
+  you pick it. Claude gets its two skills and a guide to this setup, AnTT, its proof checker, is built when you
+  turn it on, and `rattle-build` builds the compiler, which takes hours.
 - One line in a terminal sets up a new computer, on Fedora, macOS and Ubuntu Server alike, with no fork and
   nothing to install first. The GitHub sign-in can be skipped.
 - Modules, on Fedora and macOS: Desktop look, Programming, Game dev, Gaming, Creative, Claude Code, Local

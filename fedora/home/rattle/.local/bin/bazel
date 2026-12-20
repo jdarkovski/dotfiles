@@ -1,0 +1,3 @@
+#!/bin/sh
+# bazel: fedora's package has bazelisk under its own name alone; it runs the bazel each project asks for
+exec bazelisk "$@"

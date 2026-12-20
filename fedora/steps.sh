@@ -21,6 +21,7 @@ os_install() {
   gnome_install
   for_module gaming gaming_install
   for_module local-ai llm_install
+  for_module rattle rattle_install
   open_apps_restart
   modules_settled
 }
@@ -41,6 +42,7 @@ UPDATE_STEPS=(
   "gnome_update|Desktop extensions"
   "gaming_update|Gaming|gaming"
   "llm_update|Local AI|local-ai"
+  "rattle_update|Rattle|rattle"
 )
 
 os_update() {

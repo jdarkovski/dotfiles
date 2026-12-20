@@ -10,3 +10,4 @@ nvim-light @!programming
 gaming @gaming
 gtk @look
 sketchybar @look
+rattle @rattle

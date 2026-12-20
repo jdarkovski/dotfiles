@@ -93,7 +93,7 @@ keep_sudo() {
 # modules_file: the modules that are on here, one a line (shared/modules.txt names them all)
 modules_file() { printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/modules"; }
 
-# modules_on: the modules that are on; all of them where none were picked, as on ubuntu server, which has none
+# modules_on: the modules that are on; all but the ones you have to pick yourself where none were picked, as on ubuntu server, which has none
 # of their apps, and on a computer from before there were modules
 modules_on() {
   local file
@@ -101,7 +101,7 @@ modules_on() {
   case $(os_id) in
     fedora | macos) if [[ -f $file ]]; then sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$file"; return 0; fi ;;
   esac
-  sed -e '/^#/d' -e 's/|.*//' -e '/^$/d' "$DOTFILES/shared/modules.txt"
+  sed -e '/^#/d' -e '/|pick$/d' -e 's/|.*//' -e '/^$/d' "$DOTFILES/shared/modules.txt"
 }
 
 # module_on <module>: true while it's on

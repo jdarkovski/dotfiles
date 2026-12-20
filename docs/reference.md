@@ -39,6 +39,12 @@ to nothing: git can clone and pull, and has no name or key to commit with.
 own choice in `~/.config/dotfiles/modules`, and `dot install` and `dot update` skip what's off. With no such
 file, as on a computer set up before there were modules, every module is on. Ubuntu Server has none.
 
+Rattle is the exception: it's on only where you pick it. Turning it on gets its repo at a fixed commit, in
+`~/.local/share/claude-skills/rattle`, gives Claude its `rattle` and `antt` skills and a guide to this setup, and
+builds AnTT, its proof checker (`antt`). The compiler (`rattle`) is built by `rattle-build`, when you run it: four
+to six hours on 12 cores, with 32 GB of memory. `dot update` never builds either. It's a research preview that only
+runs on x86-64 Linux, and its makers say not to use it in production.
+
 In any list, a line that ends in `@game-dev` belongs to that module, one with two tags is there while either
 is on, and one with `@!programming` is there while Programming is off. A line with no tag is always there.
 
@@ -116,6 +122,7 @@ Edit a list, then run `dot install`.
 | VSCodium key | `shared/vscodium-settings.json` for Vim's, in the editor; `shared/vscodium-keybindings.json` for the explorer, terminal and panels |
 | Claude plugin | `shared/claude-plugins.txt` |
 | Claude plugin of these dotfiles' own | `claude/`, listed in `claude/.claude-plugin/marketplace.json` (Claude reads it in place) |
+| Claude skill pack, and the commit Rattle is built at | `shared/claude-skills.txt` |
 | Claude MCP server's module | `shared/claude-servers.txt` |
 | Claude setting | `shared/claude-settings.json` |
 | LM Studio setting | `shared/lmstudio-settings.json` |

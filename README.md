@@ -56,6 +56,7 @@ The terminal, git, Neovim and Firefox are always there. The rest you pick, on Fe
 | Claude Code | Claude Code with its plugins, skills and servers. Turns on Programming |
 | Local AI | LM Studio, and ROCm on an AMD GPU |
 | Social | Vesktop, Spotify and Obsidian |
+| Rattle | [Rattle](https://github.com/anthropics/rattle), Anthropic's language for programs with proofs, for you and Claude. Fedora only. An experiment that takes hours to build, so it's on only if you pick it. Turns on Claude Code |
 
 Change your mind with `dot modules`, or on Fedora with Modules… in the top bar's menu. Turning one off
 lists what it would uninstall and asks first. Your files, saves and projects stay.

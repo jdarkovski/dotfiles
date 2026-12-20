@@ -33,6 +33,7 @@ the icon in GNOME's top bar.
 | Claude Code | The CLI, its plugins, servers and skills | Programming |
 | Local AI | LM Studio, and ROCm on an AMD GPU | |
 | Social | Vesktop, Spotify, Obsidian | |
+| Rattle (added 2026-12-20; Fedora only, off unless picked) | Rattle's repo, its skills for Claude, AnTT, and `rattle-build` for the compiler | Claude Code |
 
 In the first pick only Desktop look is on, as it's what the README shows. With no terminal to ask on,
 everything is on, as it was before modules.
