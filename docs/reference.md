@@ -52,7 +52,7 @@ runs on x86-64 Linux, and its makers say not to use it in production.
 
 In any list, a line that ends in `@claude` belongs to that module, and one in `@social/discord` to that part. A
 module that has parts is tagged by them, never by itself. A line with two tags is there while either is on, as
-Blender is for Game dev and Creative, and one with `@!programming/languages` is there while Languages is off. A line
+GameMode is for Steam and Lutris, and one with `@!programming/languages` is there while Languages is off. A line
 with no tag is always there.
 
 Turning a module off uninstalls what these dotfiles installed for it, noted in

@@ -2,5 +2,5 @@
 godot-mcp-toolkit @game-dev/godot
 unity @game-dev/unity
 brp @game-dev/bevy
-blender @game-dev/blender @creative/blender
-blender_official @game-dev/blender @creative/blender
+blender @creative/blender
+blender_official @creative/blender

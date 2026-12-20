@@ -57,6 +57,7 @@ tags=$(sed 's/#.*//' "$REPO"/{shared,fedora,macos}/*.txt | grep -oE '[[:space:]]
   done
   for id in $(module_list); do
     ok "$id says what it is" test -n "$(module_field "$id" what)"
+    eq "$id is there once" 1 "$(module_list | awk -F/ -v id="${id#*/}" '$NF == id' | wc -l | tr -d ' ')"
     if [[ $id == */* ]]; then ok "$id is in a module" grep -qxF "${id%/*}" <<<"$(module_list)"; fi
     for need in $(module_field "$id" needs); do
       ok "$id needs a module" grep -qxF "$need" <<<"$(module_list)"
@@ -126,7 +127,6 @@ saved() { sed '/^#/d' "$HOME/.config/dotfiles/modules" | words; }
   eq "the last part off" "social" "$(modules_said off social social/discord | words)"
   eq "one off" "social/discord" "$(modules_said off social/discord | words)"
   eq "by name" "Discord and Desktop look" "$(module_names social/discord look)"
-  eq "one that's in two modules" "Blender in Creative" "$(module_names creative/blender)"
   MODULES_ADDED=" social/spotify " MODULES_REMOVED=" "
   ok "a module has changed with its part" module_changed social
   ok "the part has" module_changed social/spotify
@@ -147,11 +147,11 @@ saved() { sed '/^#/d' "$HOME/.config/dotfiles/modules" | words; }
   mapfile -t there < <(packages "$REPO/home")
   for d in godot mise-languages; do ok "$d is linked" grep -qx "$d" < <(printf '%s\n' "${there[@]}"); done
   for d in unity vscodium nvim-light; do no "$d isn't" grep -qx "$d" < <(printf '%s\n' "${there[@]}"); done
-  # blender is in two modules, and stays while either has it on
-  on game-dev/blender creative/obs
-  ok "blender stays" grep -qx blender < <(list "$REPO/fedora/packages.txt")
-  on game-dev/godot creative/obs
-  no "and goes with both" grep -qx blender < <(list "$REPO/fedora/packages.txt")
+  # what two parts share stays while either is on
+  on gaming/lutris
+  ok "gamemode stays" grep -qx gamemode < <(list "$REPO/fedora/packages.txt")
+  on gaming/heroic
+  no "and goes with both" grep -qx gamemode < <(list "$REPO/fedora/packages.txt")
 )
 
 # the home folder: a module's links come and go with it, and a file moved aside for one comes back

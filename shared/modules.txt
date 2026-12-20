@@ -1,21 +1,19 @@
 # the modules you can turn on and off, in the order they're shown: id|name|the ones it needs|what it has on
 # fedora|what it has on macos. one made of several apps has a line for each after its own, its parts, whose ids
 # begin with the module's, as in social/discord. what belongs to a module, or to a part where it has them, is
-# tagged with its id in the other lists, as in `blender @game-dev/blender @creative/blender`: there while any of
-# them is on. @!id is for when that one is off. what has no tag is an essential, and always there. one with
+# tagged with its id in the other lists, as in `gamemode @gaming/steam @gaming/lutris`: there while any of them
+# is on. @!id is for when that one is off. what has no tag is an essential, and always there. one with
 # nothing to say for an os isn't offered on it, and one that ends in |pick is on only where you pick it yourself
 look|Desktop look||Dock, blur, dark style, window buttons and app folders|The bar, the Dock and dark mode
 programming|Programming||Languages, VSCodium and Chromium|Languages, Xcode, VSCodium and Chromium
 programming/languages|Languages||Python, Node, Go, Rust, Java, .NET, C++ and more|Python, Node, Go, Rust, Java, .NET and Xcode
 programming/vscodium|VSCodium||VS Code without Microsoft’s tracking|VS Code without Microsoft’s tracking
 programming/chromium|Chromium||A second browser, which Claude drives too|A second browser, which Claude drives too
-game-dev|Game dev|programming/languages|Godot, Unity, Bevy, Blender and Blockbench|Godot, Unity, Bevy, Blender, Blockbench and Steam
+game-dev|Game dev|programming/languages|Godot, Unity, Bevy and Blockbench|Godot, Unity, Bevy and Blockbench
 game-dev/godot|Godot||The engine, its Neovim setup and Claude’s tools|The engine, its Neovim setup and Claude’s tools
 game-dev/unity|Unity||Unity Hub, its command line and Claude’s tools|Unity Hub, its command line and Claude’s tools
 game-dev/bevy|Bevy||What its games build with, and Claude’s tools|Claude’s tools for it
-game-dev/blender|Blender||3D modelling, with Claude’s tools|3D modelling, with Claude’s tools
 game-dev/blockbench|Blockbench||Low-poly and voxel models|Low-poly and voxel models
-game-dev/steam|Steam|||The Steam app
 gaming|Gaming||Steam, Proton-GE, Lutris, Heroic and Prism Launcher|Steam, Heroic and Prism Launcher
 gaming/steam|Steam||Steam, with Proton-GE and its tools|The Steam app
 gaming/lutris|Lutris||Windows games from anywhere|

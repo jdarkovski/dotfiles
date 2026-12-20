@@ -3,6 +3,7 @@
 // --modules it's a list of switches first, and what it runs is dot modules
 
 import Adw from 'gi://Adw?version=1';
+import Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
@@ -26,6 +27,53 @@ const RUNTIME = GLib.get_user_runtime_dir();
 const MARK = GLib.build_filenamev([RUNTIME, 'dotfiles-update.pid']);
 const PROGRESS = GLib.build_filenamev([RUNTIME, 'dotfiles-update.progress']);
 const PACKAGES = 'Fedora packages';
+// a module's icon: the app's own, by name or by file, for one that isn't installed the one flathub has, and else a plain one
+const FLATHUB = [GLib.get_user_data_dir(), '/var/lib'].flatMap(root => ['x86_64', 'aarch64'].map(arch =>
+    `${root}/flatpak/appstream/flathub/${arch}/active/icons/64x64`));
+const ICONS = {
+    'programming/languages': {plain: 'utilities-terminal'},
+    'programming/vscodium': {name: 'vscodium', flathub: 'com.vscodium.codium', plain: 'text-editor'},
+    'programming/chromium': {name: 'chromium-browser', flathub: 'org.chromium.Chromium', plain: 'web-browser'},
+    'game-dev/godot': {name: 'godot', flathub: 'org.godotengine.Godot', plain: 'applications-games'},
+    'game-dev/unity': {name: 'unityhub', flathub: 'com.unity.UnityHub', plain: 'applications-games'},
+    'game-dev/bevy': {plain: 'applications-engineering'},
+    'game-dev/blockbench': {name: 'blockbench', flathub: 'net.blockbench.Blockbench', plain: 'applications-graphics'},
+    'gaming/steam': {name: 'steam', flathub: 'com.valvesoftware.Steam', plain: 'input-gaming'},
+    'gaming/lutris': {name: 'net.lutris.Lutris', flathub: 'net.lutris.Lutris', plain: 'input-gaming'},
+    'gaming/heroic': {name: 'com.heroicgameslauncher.hgl', flathub: 'com.heroicgameslauncher.hgl', plain: 'input-gaming'},
+    'gaming/prism': {name: 'org.prismlauncher.PrismLauncher', flathub: 'org.prismlauncher.PrismLauncher', plain: 'input-gaming'},
+    'creative/blender': {name: 'blender', flathub: 'org.blender.Blender', plain: 'applications-graphics'},
+    'creative/obs': {name: 'com.obsproject.Studio', flathub: 'com.obsproject.Studio', plain: 'multimedia-player'},
+    'creative/handbrake': {name: 'fr.handbrake.ghb', flathub: 'fr.handbrake.ghb', plain: 'multimedia-player'},
+    'creative/easyeffects': {name: 'com.github.wwmm.easyeffects', flathub: 'com.github.wwmm.easyeffects', plain: 'audio-speakers'},
+    'creative/artcraft': {name: 'ai.storyteller.artcraft-launcher', plain: 'image-x-generic'},
+    'social/discord': {name: 'vesktop', flathub: 'dev.vencord.Vesktop', plain: 'chat-message-new'},
+    'social/spotify': {name: 'com.spotify.Client', flathub: 'com.spotify.Client', plain: 'multimedia-player'},
+    'social/obsidian': {name: 'md.obsidian.Obsidian', flathub: 'md.obsidian.Obsidian', plain: 'x-office-document'},
+    'look': {plain: 'preferences-desktop-appearance'},
+    'claude': {plain: 'starred'},
+    'local-ai': {file: `${GLib.get_home_dir()}/.local/opt/lm-studio/lm-studio.png`, plain: 'computer'},
+    'rattle': {plain: 'security-high'},
+};
+
+function moduleIcon(id, size) {
+    const {name, file, flathub, plain} = ICONS[id] ?? {plain: 'package-x-generic'};
+    const image = new Gtk.Image({
+        pixel_size: size, width_request: size, valign: Gtk.Align.CENTER, css_classes: ['module-icon'],
+    });
+    const from = [file, ...flathub ? FLATHUB.map(dir => `${dir}/${flathub}.png`) : []]
+        .find(path => path && GLib.file_test(path, GLib.FileTest.EXISTS));
+    if (name && Gtk.IconTheme.get_for_display(image.get_display()).has_icon(name)) {
+        image.icon_name = name;
+    } else if (from) {
+        image.set_from_file(from);
+    } else {
+        // a plain one fills its square, where an app's has room around it
+        image.icon_name = `${plain}-symbolic`;
+        image.pixel_size = Math.round(size * 0.7);
+    }
+    return image;
+}
 const LOG_LINES = 5000;
 
 // the two things it does, and how it speaks of each
@@ -124,26 +172,30 @@ const Window = GObject.registerClass(
 class Window extends Adw.ApplicationWindow {
     _init(application) {
         super._init({
-            application, title: 'Update', default_width: 460, default_height: 750,
+            application, title: 'Update', default_width: 460, default_height: 690,
             width_request: 360, height_request: 480,
         });
         this._rows = [];
         this._names = '';
         this._job = UPDATE;
         this._stack = new Gtk.Stack({transition_type: Gtk.StackTransitionType.CROSSFADE, vexpand: true});
-        this._stack.add_named(this._buildPassword(), 'password');
-        this._stack.add_named(this._buildProgress(), 'progress');
+        // each has a header of its own, as the modules' pages have a way back in theirs
+        const add = (child, name) => {
+            const view = new Adw.ToolbarView({content: child});
+            view.add_top_bar(new Adw.HeaderBar());
+            this._stack.add_named(view, name);
+        };
+        add(this._buildPassword(), 'password');
+        add(this._buildProgress(), 'progress');
         this._modules = new Adw.Bin();
         this._stack.add_named(this._modules, 'modules');
         this._confirm = new Adw.Bin();
-        this._stack.add_named(this._confirm, 'confirm');
+        add(this._confirm, 'confirm');
         this._apps = new Adw.Bin();
-        this._stack.add_named(this._apps, 'apps');
+        add(this._apps, 'apps');
         this._result = new Adw.Bin();
-        this._stack.add_named(this._result, 'result');
-        const view = new Adw.ToolbarView({content: this._stack});
-        view.add_top_bar(new Adw.HeaderBar());
-        this.content = view;
+        add(this._result, 'result');
+        this.content = this._stack;
         this._stack.visible_child_name = 'progress';
     }
 
@@ -161,90 +213,113 @@ class Window extends Adw.ApplicationWindow {
     }
 
     show_loading() {
-        this._modules.child = new Adw.Spinner({
+        this._modules.child = new Adw.ToolbarView({content: new Adw.Spinner({
             width_request: 32, height_request: 32, halign: Gtk.Align.CENTER, valign: Gtk.Align.CENTER,
-        });
+        })});
+        this._modules.child.add_top_bar(new Adw.HeaderBar());
         this._stack.visible_child_name = 'modules';
     }
 
-    // a switch for each module, and a row that opens for one with parts, which have switches of their own. what one
-    // needs goes on with it, and off takes the ones that need it along, with a word about it above the button
+    // a page with the modules, whose apps' icons are grey while they're off, and a page for each, with a switch per app.
+    // what one needs goes on with it, and off takes the ones that need it along. the bar with apply in it, what it
+    // would do and why something came along, is there while there's something to apply
     show_modules(modules, apply) {
-        const group = new Adw.PreferencesGroup({
-            description: 'Turn on what you use. Essentials, such as the terminal and Firefox, are always there.',
-        });
-        const switches = new Map();
-        const openers = new Map();
-        // off while it's worked out what the change takes, so a second click starts nothing
-        const button = pill('Apply', async () => {
-            button.sensitive = false;
-            await apply([...on]);
-            button.sensitive = Modules.changed(modules, on);
-        }, ['suggested-action']);
-        // always there, so the button stays where it is
-        const note = new Gtk.Label({
-            css_classes: ['dim-label', 'caption'], wrap: true, justify: Gtk.Justification.CENTER,
-            lines: 2, height_request: 32,
-            label: Modules.unfinished(modules) ? 'The last change didn’t finish. Apply carries on with it.' : '',
-        });
         let on = Modules.initial(modules);
         let setting = false;
+        const switches = new Map();
+        const icons = new Map(modules.map(module => [module.id, []]));
+        const rows = new Map();
+        const pages = Modules.pages(modules);
+
+        const summary = new Gtk.Label({
+            xalign: 0, wrap: true, lines: 3, ellipsize: Pango.EllipsizeMode.END,
+        });
+        const reason = new Gtk.Label({xalign: 0, wrap: true, visible: false, css_classes: ['dim-label', 'caption']});
+        const words = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 3, hexpand: true, valign: Gtk.Align.CENTER});
+        words.append(summary);
+        words.append(reason);
+        // off while it's worked out what the change takes, so a second click starts nothing
+        const button = new Gtk.Button({label: 'Apply', css_classes: ['pill', 'suggested-action'], valign: Gtk.Align.CENTER});
+        button.connect('clicked', async () => {
+            button.sensitive = false;
+            await apply([...on]);
+            button.sensitive = true;
+        });
+        const bar = new Gtk.Box({spacing: 18, margin_top: 12, margin_bottom: 12, margin_start: 18, margin_end: 18});
+        bar.append(words);
+        bar.append(button);
+        const nav = new Adw.NavigationView();
+        const view = new Adw.ToolbarView({content: nav, bottom_bar_style: Adw.ToolbarStyle.RAISED});
+        view.add_bottom_bar(bar);
+
         const show = next => {
             on = next;
             setting = true;
-            switches.forEach((widget, id) => (widget.active = on.has(id)));
-            openers.forEach((row, id) => (row.subtitle = Modules.summary(modules, on, id)));
+            switches.forEach((row, id) => (row.active = on.has(id)));
             setting = false;
-            button.sensitive = Modules.changed(modules, on);
+            icons.forEach((images, id) => images.forEach(image => image[on.has(id) ? 'remove_css_class' : 'add_css_class']('module-off')));
+            for (const {id, items} of pages) {
+                const names = items.filter(item => on.has(item.id)).map(item => item.name);
+                rows.get(id).update_property([Gtk.AccessibleProperty.DESCRIPTION], [names.length ? `${Modules.sentence(names)} on` : 'All off']);
+            }
+            const {added, removed} = Modules.changes(modules, on);
+            summary.label = [
+                added.length ? `Turns on ${Modules.sentence(added)}.` : '',
+                removed.length ? `Turns off ${Modules.sentence(removed)}.` : '',
+            ].filter(line => line).join('\n') || 'The last change didn’t finish. Apply carries on with it.';
+            view.reveal_bottom_bars = Modules.changed(modules, on);
         };
         const turned = id => {
             if (setting)
                 return;
             const {next, also} = Modules.toggle(modules, on, id);
             show(next);
-            note.label = also;
+            reason.label = also;
+            reason.visible = also !== '';
             if (also)
-                note.announce(also, Gtk.AccessibleAnnouncementPriority.MEDIUM);
+                reason.announce(also, Gtk.AccessibleAnnouncementPriority.MEDIUM);
         };
-        for (const module of modules) {
-            const about = {title: module.name, subtitle: module.what, use_markup: false};
-            if (Modules.parts(modules, module.id).length) {
-                const row = new Adw.ExpanderRow(about);
-                const widget = new Gtk.Switch({valign: Gtk.Align.CENTER});
-                widget.update_property([Gtk.AccessibleProperty.LABEL], [module.name]);
-                widget.connect('notify::active', () => turned(module.id));
-                row.add_suffix(widget);
-                switches.set(module.id, widget);
-                openers.set(module.id, row);
-                group.add(row);
-                continue;
+        const icon = (id, size) => {
+            const image = moduleIcon(id, size);
+            icons.get(id).push(image);
+            return image;
+        };
+        const page = (title, tag, group) => {
+            const content = new Adw.ToolbarView({content: new Gtk.ScrolledWindow({
+                hscrollbar_policy: Gtk.PolicyType.NEVER,
+                child: new Adw.Clamp({
+                    maximum_size: 460, child: group,
+                    margin_top: 12, margin_bottom: 24, margin_start: 18, margin_end: 18,
+                }),
+            })});
+            content.add_top_bar(new Adw.HeaderBar());
+            return new Adw.NavigationPage({title, tag, child: content});
+        };
+
+        const home = new Adw.PreferencesGroup();
+        nav.add(page('Modules', 'modules', home));
+        for (const {id, name, items} of pages) {
+            const row = new Adw.ActionRow({title: name, activatable: true, height_request: 58, use_markup: false});
+            const strip = new Gtk.Box({spacing: 8, margin_end: 6});
+            items.forEach(item => strip.append(icon(item.id, 24)));
+            row.add_suffix(strip);
+            row.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic', css_classes: ['dim-label']}));
+            row.connect('activated', () => nav.push_by_tag(id));
+            rows.set(id, row);
+            home.add(row);
+
+            const group = new Adw.PreferencesGroup();
+            for (const item of items) {
+                const choice = new Adw.SwitchRow({title: item.name, subtitle: item.what, use_markup: false});
+                choice.add_prefix(icon(item.id, 32));
+                choice.connect('notify::active', () => turned(item.id));
+                switches.set(item.id, choice);
+                group.add(choice);
             }
-            const row = new Adw.SwitchRow(about);
-            row.connect('notify::active', () => turned(module.id));
-            switches.set(module.id, row);
-            if (module.parent)
-                openers.get(module.parent).add_row(row);
-            else
-                group.add(row);
+            nav.add(page(name, id, group));
         }
         show(on);
-
-        const buttons = new Gtk.Box({
-            orientation: Gtk.Orientation.VERTICAL, spacing: 6,
-            margin_top: 6, margin_bottom: 24, margin_start: 18, margin_end: 18,
-        });
-        buttons.append(note);
-        buttons.append(button);
-        const page = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL});
-        page.append(new Gtk.ScrolledWindow({
-            vexpand: true, hscrollbar_policy: Gtk.PolicyType.NEVER,
-            child: new Adw.Clamp({
-                maximum_size: 420, child: group,
-                margin_top: 6, margin_bottom: 6, margin_start: 18, margin_end: 18,
-            }),
-        }));
-        page.append(buttons);
-        this._modules.child = page;
+        this._modules.child = view;
         this._stack.visible_child_name = 'modules';
     }
 
@@ -532,6 +607,11 @@ class Updater extends Adw.Application {
 
     vfunc_startup() {
         super.vfunc_startup();
+        // the icon of an app that's off
+        const css = new Gtk.CssProvider();
+        css.load_from_string(`.module-icon { transition: opacity 200ms ease-out, filter 200ms ease-out; }
+            .module-off { filter: grayscale(1); opacity: 0.35; }`);
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
         // what a click on a notification does: without it gnome would start the app, and so an update
         const show = new Gio.SimpleAction({name: 'show'});
         show.connect('activate', () => this.activate());
@@ -565,6 +645,7 @@ class Updater extends Adw.Application {
     async _openModules() {
         this._job = MODULES;
         this._window.job = MODULES;
+        this._window.set_default_size(460, 600);
         this._window.show_loading();
         try {
             try {
@@ -587,7 +668,7 @@ class Updater extends Adw.Application {
         const go = () => this._start({...MODULES, args: ['modules', 'set', ...on]});
         try {
             const plan = JSON.parse(await this._ask(['modules', 'plan', ...on]));
-            const names = plan.removed.map(id => modules.find(module => module.id === id).label);
+            const names = plan.removed.map(id => modules.find(module => module.id === id).name);
             if (names.length || plan.uninstalled.length)
                 this._window?.ask_removal(names, plan.uninstalled, go);
             else

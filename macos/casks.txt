@@ -2,7 +2,7 @@
 
 ghostty
 vscodium @programming/vscodium
-blender @game-dev/blender @creative/blender
+blender @creative/blender
 godot @game-dev/godot
 unity-hub @game-dev/unity
 obs @creative/obs
@@ -15,7 +15,7 @@ firefox
 # chromium without google's services, as homebrew's own chromium is disabled; it's Chromium.app, which
 # claude's playwright drives (shared/claude.sh)
 ungoogled-chromium @programming/chromium
-steam @gaming/steam @game-dev/steam
+steam @gaming/steam
 vesktop @social/discord
 spotify @social/spotify
 lm-studio @local-ai

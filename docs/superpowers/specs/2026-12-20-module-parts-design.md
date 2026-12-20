@@ -31,7 +31,7 @@ next, is big and not for everyone, so Game dev needs this first.
 | Module | Parts | Needs |
 | --- | --- | --- |
 | Programming | Languages, VSCodium, Chromium | |
-| Game dev | Godot, Unity, Bevy, Blender, Blockbench; Steam on macOS, which has it there today; then Unreal | Languages |
+| Game dev | Godot, Unity, Bevy, Blockbench; then Unreal | Languages |
 | Gaming | Steam, with Proton and its tools; Lutris (Fedora), Heroic, Prism Launcher | |
 | Creative | Blender, OBS Studio, HandBrake, EasyEffects (Fedora), ArtCraft | |
 | Social | Discord (Vesktop), Spotify, Obsidian | |
@@ -53,12 +53,12 @@ Claude Code needs Languages too, and no longer VSCodium or Chromium.
 - `~/.config/dotfiles/modules` has `social` when all of it is on, and `social/discord` when only that is. So a part
   added later arrives where the whole module is on, and stays off where you picked only some. A file from before
   parts has whole modules, and means what it did.
-- Tags name parts: `md.obsidian.Obsidian @social/obsidian`. Blender is `@game-dev/blender @creative/blender`, and stays
-  while either is on.
-- In the terminal, right opens a module, left closes it, and one is open at a time, so the list fits a small
-  terminal. Space on a module that's partly on turns on the rest. `[-]` is for partly on.
-- In the window, a module with parts is a row that opens, with a switch that's on while any part is. Its subtitle
-  says which are on when that isn't all.
+- Tags name parts: `md.obsidian.Obsidian @social/obsidian`. An app is in one module alone, so Blender
+  is Creative's and no longer Game dev's too (owner, 2026-12-20). A package two apps use has both tags.
+- The window and the terminal both begin with a short page: a row for each module, with its apps' icons, or dots, lit
+  where they're on, and one for Extras, which has the modules without parts. Each row opens a page with its apps. (The
+  first try, one long list that opened in place, was "really ugly".)
+- What a change would do is said beside Apply, and why something came along.
 
 ## Left to the builder
 

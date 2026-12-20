@@ -101,10 +101,10 @@ eq('another line', '', Progress.packageCount('Repositories loaded.', false));
 
 // the window of switches: what goes on and off together
 const modules = [
-    {id: 'look', name: 'Look', label: 'Look', needs: [], on: true},
-    {id: 'code', name: 'Code', label: 'Code', needs: [], on: false},
-    {id: 'games', name: 'Games', label: 'Games', needs: ['code'], on: false},
-    {id: 'claude', name: 'Claude', label: 'Claude', needs: ['code'], on: false},
+    {id: 'look', name: 'Look', needs: [], on: true},
+    {id: 'code', name: 'Code', needs: [], on: false},
+    {id: 'games', name: 'Games', needs: ['code'], on: false},
+    {id: 'claude', name: 'Claude', needs: ['code'], on: false},
 ];
 const first = Modules.initial(modules);
 eq('as they are', 'look false', `${[...first]} ${Modules.changed(modules, first)}`);
@@ -119,7 +119,7 @@ eq('back where it was', false, Modules.changed(modules, turned.next));
 eq('the first is as it was', 'look', [...first].join());
 
 // parts: a module is on while any of its parts is
-const part = (id, name, parent, needs = [], on = false) => ({id, name, label: name, parent, needs, on, what: `${name}.`});
+const part = (id, name, parent, needs = [], on = false) => ({id, name, parent, needs, on, what: `${name}.`});
 const tree = [
     {...part('code', 'Code', null), what: 'All code'}, part('code/langs', 'Languages', 'code'), part('code/editor', 'Editor', 'code'),
     part('games', 'Games', null, ['code/langs']), part('games/a', 'A', 'games'), part('games/b', 'B', 'games'),
@@ -129,16 +129,26 @@ const none = Modules.initial(tree);
 turned = Modules.toggle(tree, none, 'games/a');
 eq('a part, with its module and what that needs', 'look,games/a,games,code/langs,code|A needs Languages, so it’s on too', `${[...turned.next]}|${turned.also}`);
 eq('a part is a change', true, Modules.changed(tree, turned.next));
-eq('partly on', 'Only A', Modules.summary(tree, turned.next, 'games'));
 eq('and off again', 'look,code/langs,code', [...Modules.toggle(tree, turned.next, 'games/a').next].join());
 let all = Modules.toggle(tree, none, 'games');
 eq('a module is all its parts', 'look,games,games/a,games/b,code/langs,code|Games needs Languages, so it’s on too', `${[...all.next]}|${all.also}`);
-eq('all on', 'Games.', Modules.summary(tree, all.next, 'games'));
-eq('all off', 'All code', Modules.summary(tree, none, 'code'));
-eq('one part off', 'Only B', Modules.summary(tree, Modules.toggle(tree, all.next, 'games/a').next, 'games'));
 turned = Modules.toggle(tree, all.next, 'code/langs');
 eq('the last part takes its module, and what needs it', 'look|Games needs Languages, so it’s off too', `${[...turned.next]}|${turned.also}`);
 eq('a module off takes its parts', 'look,code/langs,code|', (t => `${[...t.next]}|${t.also}`)(Modules.toggle(tree, all.next, 'games')));
 eq('a part off leaves the rest', 'code', [...Modules.toggle(tree, new Set(['code', 'code/langs', 'code/editor']), 'code/editor').next].filter(id => !id.includes('/')).join());
+
+// what a change comes to, for the bar with apply in it
+const words = ({added, removed}) => `${added}|${removed}`;
+eq('nothing', '|', words(Modules.changes(tree, none)));
+eq('a part on, with what it needs', 'Languages,A|', words(Modules.changes(tree, Modules.toggle(tree, none, 'games/a').next)));
+eq('a whole module on', 'Languages,Games|', words(Modules.changes(tree, all.next)));
+const here = tree.map(m => ({...m, on: all.next.has(m.id)}));
+eq('a part off', '|B', words(Modules.changes(here, Modules.toggle(here, Modules.initial(here), 'games/b').next)));
+eq('a module off', '|Games', words(Modules.changes(here, Modules.toggle(here, Modules.initial(here), 'games').next)));
+eq('the last part is the module', '|Games', words(Modules.changes(tree.map(m => ({...m, on: ['games', 'games/a'].includes(m.id)})), new Set())));
+// the first page: a row for each module with parts, and one for all the others
+const pages = Modules.pages(tree);
+eq('pages', 'code:code/langs,code/editor games:games/a,games/b extras:look', pages.map(page => `${page.id}:${page.items.map(item => item.id)}`).join(' '));
+eq('the last is extras', 'Extras', pages.at(-1).name);
 
 System.exit(failed ? 1 : 0);

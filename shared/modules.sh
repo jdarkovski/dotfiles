@@ -53,24 +53,12 @@ module_field() {
   esac
 }
 
-# module_names <module|part>...: their names, as a sentence has them; a part that two modules have is named with
-# its module
+# module_names <module|part>...: their names, as a sentence has them
 module_names() {
-  local id other name
+  local id
   local -a names=()
   modules_table
-  for id; do
-    name=${MODULE_NAME[$id]:-$id}
-    if [[ $id == */* ]]; then
-      for other in "${MODULE_IDS[@]}"; do
-        if [[ $other == */"${id#*/}" && $other != "$id" ]]; then
-          name+=" in ${MODULE_NAME[${id%/*}]}"
-          break
-        fi
-      done
-    fi
-    names+=("$name")
-  done
+  for id; do names+=("${MODULE_NAME[$id]:-$id}"); done
   if ((${#names[@]})); then and_list "${names[@]}"; fi
 }
 
@@ -472,11 +460,11 @@ modules_json() {
   on=" $(modules_on | paste -sd' ' -) " left=" $(modules_unfinished | paste -sd' ' -) "
   modules_table
   for id in "${MODULE_IDS[@]}"; do
-    printf '%s\t' "$id" "${MODULE_NAME[$id]}" "$(module_names "$id")" "${MODULE_WHAT[$id]}" "${MODULE_NEEDS[$id]}" \
+    printf '%s\t' "$id" "${MODULE_NAME[$id]}" "${MODULE_WHAT[$id]}" "${MODULE_NEEDS[$id]}" \
       "$([[ $on == *" $id "* ]] && echo on)" "$([[ $left == *" $id "* ]] && echo left)"
     echo
-  done | jq -Rnc '[inputs | split("\t") | {id: .[0], name: .[1], label: .[2], what: .[3],
-    needs: (.[4] | split(" ") | map(select(. != ""))), on: (.[5] == "on"), unfinished: (.[6] == "left"),
+  done | jq -Rnc '[inputs | split("\t") | {id: .[0], name: .[1], what: .[2],
+    needs: (.[3] | split(" ") | map(select(. != ""))), on: (.[4] == "on"), unfinished: (.[5] == "left"),
     parent: (if .[0] | contains("/") then .[0] | split("/")[0] else null end)}]'
 }
 

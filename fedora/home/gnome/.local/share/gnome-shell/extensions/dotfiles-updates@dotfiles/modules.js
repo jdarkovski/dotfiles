@@ -18,23 +18,34 @@ export function sentence(names) {
 
 export const parts = (modules, id) => modules.filter(module => module.parent === id);
 
-// what a module has, or the names of its parts that are on where that's only some of them
-export function summary(modules, on, id) {
-    const all = parts(modules, id);
-    const some = all.filter(part => on.has(part.id));
-    return some.length && some.length < all.length
-        ? `Only ${sentence(some.map(part => part.name))}`
-        : modules.find(module => module.id === id).what;
+// the first page's rows, each a page of its own: every module with parts, and extras, which has all the others
+export function pages(modules) {
+    const tops = modules.filter(module => !module.parent);
+    return [
+        ...tops.filter(top => parts(modules, top.id).length).map(top => ({id: top.id, name: top.name, items: parts(modules, top.id)})),
+        {id: 'extras', name: 'Extras', items: tops.filter(top => !parts(modules, top.id).length)},
+    ];
 }
 
-// what else a change turned over, by name: a module stands for its parts where all of them came, or where it went, and
+// the names of those that changed: a module stands for its parts where all of them came, or where it went, and
 // otherwise its parts are named
+function said(modules, ids, went) {
+    const whole = id => went || parts(modules, id).every(part => ids.includes(part.id));
+    return modules.filter(m => ids.includes(m.id) &&
+        (m.parent ? !(ids.includes(m.parent) && whole(m.parent)) : whole(m.id))).map(m => m.name);
+}
+
+// what a module or part turned over beside itself, its own module and its own parts
 function others(modules, id, changed, went) {
     const own = modules.find(module => module.id === id).parent;
-    const also = modules.filter(m => changed.includes(m.id) && m.id !== id && m.id !== own && m.parent !== id);
-    const whole = m => went || parts(modules, m.id).every(part => also.includes(part));
-    return also.filter(m => m.parent ? !also.some(other => other.id === m.parent && whole(other)) : whole(m)).map(m => m.label);
+    return said(modules, modules.filter(m => changed.includes(m.id) && m.id !== id && m.id !== own && m.parent !== id).map(m => m.id), went);
 }
+
+// what would be turned on and off, by name
+export const changes = (modules, on) => ({
+    added: said(modules, modules.filter(m => on.has(m.id) && !m.on).map(m => m.id), false),
+    removed: said(modules, modules.filter(m => !on.has(m.id) && m.on).map(m => m.id), true),
+});
 
 // the set with that module or part turned over, and what else that turned over, in words, or nothing
 export function toggle(modules, on, id) {

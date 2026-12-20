@@ -1,6 +1,6 @@
 # skill packs for claude, each cloned at a fixed commit into ~/.local/share/claude-skills/<name>, with
 # every skill in <folder> linked into ~/.claude/skills
 # name               repo                                        commit                                    folder
-cc-blender-skill     https://github.com/RobLe3/cc-blender-skill  a2634b588e80265e796aa53f8ab178d75105c2af  plugin/skills @game-dev/blender @creative/blender
+cc-blender-skill     https://github.com/RobLe3/cc-blender-skill  a2634b588e80265e796aa53f8ab178d75105c2af  plugin/skills @creative/blender
 # built from this copy too (fedora/rattle.sh), so a new commit here means building it again
 rattle               https://github.com/anthropics/rattle        3237c1496bb7566637d2bacf51c67d8c984d4e56  skills @rattle

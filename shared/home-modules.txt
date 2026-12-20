@@ -2,7 +2,7 @@
 claude @claude
 godot @game-dev/godot
 unity @game-dev/unity
-blender @game-dev/blender @creative/blender
+blender @creative/blender
 vscodium @programming/vscodium
 mise-languages @programming/languages
 # neovim with only the packs that need no language installed, as on ubuntu server

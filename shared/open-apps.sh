@@ -30,7 +30,7 @@ open_app_wanted() {
   local id ids
   case $1 in
     Steam) ids=gaming/steam ;;
-    Blender) ids="claude game-dev/blender creative/blender" ;;
+    Blender) ids="claude creative/blender" ;;
     Godot) ids=game-dev/godot ;;
     Unity) ids=game-dev/unity ;;
     "LM Studio") ids=local-ai ;;

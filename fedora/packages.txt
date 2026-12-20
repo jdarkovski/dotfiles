@@ -62,7 +62,7 @@ wl-clipboard
 codium @programming/vscodium
 # firefox stays the default browser; claude's playwright drives this one (shared/claude.sh)
 chromium @programming/chromium
-blender @game-dev/blender @creative/blender
+blender @creative/blender
 # what the blender skills' image scripts use (shared/claude-skills.txt)
 python3-opencv @claude
 python3-numpy @claude
