@@ -13,7 +13,7 @@ ok "unity's snippets are listed" grep -qx 'kleber-swf.unity-code-snippets @game-
 # clangd's extension has no debugger, so c and c++ get the one neovim uses; cmake's brings its language
 ok "a c and c++ debugger is listed" grep -qx 'vadimcn.vscode-lldb' "$REPO/shared/vscodium-extensions.txt"
 ok "cmake's extension is listed" grep -qx 'ms-vscode.cmake-tools' "$REPO/shared/vscodium-extensions.txt"
-ok "fedora has cmake" grep -qx 'cmake @programming' "$REPO/fedora/packages.txt"
+ok "fedora has cmake" grep -qx 'cmake @programming/languages' "$REPO/fedora/packages.txt"
 # json <filter> <file>: whether the file is json that the filter holds for, saying nothing
 json() { jq -e "$1" "$2" >/dev/null 2>&1; }
 ok "settings are json" json 'type == "object"' "$S"

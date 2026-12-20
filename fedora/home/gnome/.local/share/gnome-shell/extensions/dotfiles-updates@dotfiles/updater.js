@@ -167,13 +167,14 @@ class Window extends Adw.ApplicationWindow {
         this._stack.visible_child_name = 'modules';
     }
 
-    // a switch for each module. what one needs goes on with it, and off takes the ones that need it along, with a
-    // word about it above the button
+    // a switch for each module, and a row that opens for one with parts, which have switches of their own. what one
+    // needs goes on with it, and off takes the ones that need it along, with a word about it above the button
     show_modules(modules, apply) {
         const group = new Adw.PreferencesGroup({
             description: 'Turn on what you use. Essentials, such as the terminal and Firefox, are always there.',
         });
-        const rows = new Map();
+        const switches = new Map();
+        const openers = new Map();
         // off while it's worked out what the change takes, so a second click starts nothing
         const button = pill('Apply', async () => {
             button.sensitive = false;
@@ -191,23 +192,40 @@ class Window extends Adw.ApplicationWindow {
         const show = next => {
             on = next;
             setting = true;
-            rows.forEach((row, id) => (row.active = on.has(id)));
+            switches.forEach((widget, id) => (widget.active = on.has(id)));
+            openers.forEach((row, id) => (row.subtitle = Modules.summary(modules, on, id)));
             setting = false;
             button.sensitive = Modules.changed(modules, on);
         };
+        const turned = id => {
+            if (setting)
+                return;
+            const {next, also} = Modules.toggle(modules, on, id);
+            show(next);
+            note.label = also;
+            if (also)
+                note.announce(also, Gtk.AccessibleAnnouncementPriority.MEDIUM);
+        };
         for (const module of modules) {
-            const row = new Adw.SwitchRow({title: module.name, subtitle: module.what, use_markup: false});
-            row.connect('notify::active', () => {
-                if (setting)
-                    return;
-                const {next, also} = Modules.toggle(modules, on, module.id);
-                show(next);
-                note.label = also;
-                if (also)
-                    note.announce(also, Gtk.AccessibleAnnouncementPriority.MEDIUM);
-            });
-            rows.set(module.id, row);
-            group.add(row);
+            const about = {title: module.name, subtitle: module.what, use_markup: false};
+            if (Modules.parts(modules, module.id).length) {
+                const row = new Adw.ExpanderRow(about);
+                const widget = new Gtk.Switch({valign: Gtk.Align.CENTER});
+                widget.update_property([Gtk.AccessibleProperty.LABEL], [module.name]);
+                widget.connect('notify::active', () => turned(module.id));
+                row.add_suffix(widget);
+                switches.set(module.id, widget);
+                openers.set(module.id, row);
+                group.add(row);
+                continue;
+            }
+            const row = new Adw.SwitchRow(about);
+            row.connect('notify::active', () => turned(module.id));
+            switches.set(module.id, row);
+            if (module.parent)
+                openers.get(module.parent).add_row(row);
+            else
+                group.add(row);
         }
         show(on);
 
@@ -569,7 +587,7 @@ class Updater extends Adw.Application {
         const go = () => this._start({...MODULES, args: ['modules', 'set', ...on]});
         try {
             const plan = JSON.parse(await this._ask(['modules', 'plan', ...on]));
-            const names = plan.removed.map(id => modules.find(module => module.id === id).name);
+            const names = plan.removed.map(id => modules.find(module => module.id === id).label);
             if (names.length || plan.uninstalled.length)
                 this._window?.ask_removal(names, plan.uninstalled, go);
             else

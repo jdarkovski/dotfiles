@@ -101,10 +101,10 @@ eq('another line', '', Progress.packageCount('Repositories loaded.', false));
 
 // the window of switches: what goes on and off together
 const modules = [
-    {id: 'look', name: 'Look', needs: [], on: true},
-    {id: 'code', name: 'Code', needs: [], on: false},
-    {id: 'games', name: 'Games', needs: ['code'], on: false},
-    {id: 'claude', name: 'Claude', needs: ['code'], on: false},
+    {id: 'look', name: 'Look', label: 'Look', needs: [], on: true},
+    {id: 'code', name: 'Code', label: 'Code', needs: [], on: false},
+    {id: 'games', name: 'Games', label: 'Games', needs: ['code'], on: false},
+    {id: 'claude', name: 'Claude', label: 'Claude', needs: ['code'], on: false},
 ];
 const first = Modules.initial(modules);
 eq('as they are', 'look false', `${[...first]} ${Modules.changed(modules, first)}`);
@@ -117,5 +117,28 @@ turned = Modules.toggle(modules, turned.next, 'code');
 eq('off, with the ones that need it', 'look|Games and Claude need Code, so they’re off too', `${[...turned.next]}|${turned.also}`);
 eq('back where it was', false, Modules.changed(modules, turned.next));
 eq('the first is as it was', 'look', [...first].join());
+
+// parts: a module is on while any of its parts is
+const part = (id, name, parent, needs = [], on = false) => ({id, name, label: name, parent, needs, on, what: `${name}.`});
+const tree = [
+    {...part('code', 'Code', null), what: 'All code'}, part('code/langs', 'Languages', 'code'), part('code/editor', 'Editor', 'code'),
+    part('games', 'Games', null, ['code/langs']), part('games/a', 'A', 'games'), part('games/b', 'B', 'games'),
+    part('look', 'Look', null, [], true),
+];
+const none = Modules.initial(tree);
+turned = Modules.toggle(tree, none, 'games/a');
+eq('a part, with its module and what that needs', 'look,games/a,games,code/langs,code|A needs Languages, so it’s on too', `${[...turned.next]}|${turned.also}`);
+eq('a part is a change', true, Modules.changed(tree, turned.next));
+eq('partly on', 'Only A', Modules.summary(tree, turned.next, 'games'));
+eq('and off again', 'look,code/langs,code', [...Modules.toggle(tree, turned.next, 'games/a').next].join());
+let all = Modules.toggle(tree, none, 'games');
+eq('a module is all its parts', 'look,games,games/a,games/b,code/langs,code|Games needs Languages, so it’s on too', `${[...all.next]}|${all.also}`);
+eq('all on', 'Games.', Modules.summary(tree, all.next, 'games'));
+eq('all off', 'All code', Modules.summary(tree, none, 'code'));
+eq('one part off', 'Only B', Modules.summary(tree, Modules.toggle(tree, all.next, 'games/a').next, 'games'));
+turned = Modules.toggle(tree, all.next, 'code/langs');
+eq('the last part takes its module, and what needs it', 'look|Games needs Languages, so it’s off too', `${[...turned.next]}|${turned.also}`);
+eq('a module off takes its parts', 'look,code/langs,code|', (t => `${[...t.next]}|${t.also}`)(Modules.toggle(tree, all.next, 'games')));
+eq('a part off leaves the rest', 'code', [...Modules.toggle(tree, new Set(['code', 'code/langs', 'code/editor']), 'code/editor').next].filter(id => !id.includes('/')).join());
 
 System.exit(failed ? 1 : 0);
