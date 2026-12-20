@@ -40,7 +40,8 @@ everything is on, as it was before modules.
 
 ## Non-goals
 
-- Picking single apps within a module; the lists are there for that.
+- Picking single apps within a module; the lists are there for that. (Since replaced:
+  [picking inside a module](2026-12-20-module-parts-design.md).)
 - Ubuntu Server, which has the essentials alone.
 - A window on macOS.
 

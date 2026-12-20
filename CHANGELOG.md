@@ -15,10 +15,13 @@ All notable changes to this project are documented here. The format is based on
   nothing to install first. The GitHub sign-in can be skipped.
 - Modules, on Fedora and macOS: Desktop look, Programming, Game dev, Gaming, Creative, Claude Code, Local
   AI and Social. `dot install` asks which you want the first time, and the essentials (the terminal, git,
-  Neovim, Firefox) are always there. Game dev and Claude Code turn on Programming, which they need.
+  Neovim, Firefox) are always there. Game dev and Claude Code turn on the languages, which they need.
   `dot modules` changes the choice later, as does Modules… in the top bar's menu on Fedora. Turning one
   off shows what it would uninstall and asks; it leaves your files, and anything these dotfiles didn't
   install. A computer that's already set up has them all on, so nothing changes there.
+- Single apps inside a module: open Social and pick Discord without Spotify, in the list, in the window on
+  Fedora, or with `dot modules on social/discord`. An app brings its own extras, so without Unity its Claude
+  plugin and server stay out too. An app added to a module later arrives only where you have the whole module.
 - An icon in GNOME's top bar, on Fedora, with how many updates wait. Its menu has the dotfiles'
   version, whether they have an update, the Fedora packages and Flatpaks that do, Update now, Check
   again, and What's new, this changelog. It checks after login, every four hours and after each

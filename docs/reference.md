@@ -30,7 +30,7 @@ to nothing: git can clone and pull, and has no name or key to commit with.
 | --- | --- |
 | `dot install` | Sets everything up |
 | `dot update` | Pulls the repo, then updates packages and apps, toolchains, Neovim, VSCodium, the Unity CLI and Claude Code. On Fedora it takes a snapshot of `/` first, and updates Flatpaks, LM Studio and Proton-GE too; on macOS, Homebrew's formulae and casks and the App Store's apps; on Ubuntu Server, apt's packages and the tools that came from their own releases, and it says when Ubuntu wants a restart but never restarts the computer, though services an upgrade touches are restarted. Your settings stay as you left them |
-| `dot modules` | Opens the list of modules to turn on and off. `dot modules on <module>` and `dot modules off <module>` change one, and `dot modules list` shows which are on |
+| `dot modules` | Opens the list of modules to turn on and off. `dot modules on <module>` and `dot modules off <module>` change one, or one app of it, as in `dot modules on social/discord`, and `dot modules list` shows which are on |
 | `dot uninstall` | Removes the links and restores the `.bak` files they replaced, gives Godot and Unity their own script editors back, and on macOS stops the bar and brings Apple's menu bar back |
 
 ## Modules
@@ -39,14 +39,21 @@ to nothing: git can clone and pull, and has no name or key to commit with.
 own choice in `~/.config/dotfiles/modules`, and `dot install` and `dot update` skip what's off. With no such
 file, as on a computer set up before there were modules, every module is on. Ubuntu Server has none.
 
+A module made of several apps has parts, with ids such as `social/discord`. In the list, right opens a module and
+left closes it, and `[-]` marks one that's partly on; in the window on Fedora its row opens. A module is on while
+any of its parts is. The choice is saved as `social` when all of it is on, so an app added to it later comes too, and
+otherwise as the parts you picked, so a new one stays off.
+
 Rattle is the exception: it's on only where you pick it. Turning it on gets its repo at a fixed commit, in
 `~/.local/share/claude-skills/rattle`, gives Claude its `rattle` and `antt` skills and a guide to this setup, and
 builds AnTT, its proof checker (`antt`). The compiler (`rattle`) is built by `rattle-build`, when you run it: four
 to six hours on 12 cores, with 32 GB of memory. `dot update` never builds either. It's a research preview that only
 runs on x86-64 Linux, and its makers say not to use it in production.
 
-In any list, a line that ends in `@game-dev` belongs to that module, one with two tags is there while either
-is on, and one with `@!programming` is there while Programming is off. A line with no tag is always there.
+In any list, a line that ends in `@claude` belongs to that module, and one in `@social/discord` to that part. A
+module that has parts is tagged by them, never by itself. A line with two tags is there while either is on, as
+Blender is for Game dev and Creative, and one with `@!programming/languages` is there while Languages is off. A line
+with no tag is always there.
 
 Turning a module off uninstalls what these dotfiles installed for it, noted in
 `~/.local/state/dotfiles/installed`. What you had already, what another module wants and what something else
@@ -88,7 +95,7 @@ Edit a list, then run `dot install`.
 
 | Add or remove | File |
 | --- | --- |
-| Module | `shared/modules.txt`, then its tag in the other lists |
+| Module, or a part of one | `shared/modules.txt`, then its tag in the other lists |
 | Config files that belong to a module | `shared/home-modules.txt` |
 | Package, on Fedora | `fedora/packages.txt` |
 | COPR | `fedora/copr.txt` |

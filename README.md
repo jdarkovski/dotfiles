@@ -50,13 +50,15 @@ The terminal, git, Neovim and Firefox are always there. The rest you pick, on Fe
 | --- | --- |
 | Desktop look | The dock, blur, dark style, window buttons and app folders; on macOS the bar, the Dock and dark mode |
 | Programming | Languages, VSCodium, Chromium and Neovim's language tools |
-| Game dev | Godot, Unity, Blender and Blockbench. Turns on Programming |
+| Game dev | Godot, Unity, Bevy, Blender and Blockbench. Turns on Languages, in Programming |
 | Gaming | Steam, Heroic and Prism Launcher, and on Fedora Proton-GE and Lutris |
-| Creative | Blender, OBS Studio, HandBrake and ArtCraft |
-| Claude Code | Claude Code with its plugins, skills and servers. Turns on Programming |
+| Creative | Blender, OBS Studio, HandBrake and ArtCraft, and on Fedora EasyEffects |
+| Claude Code | Claude Code with its plugins, skills and servers. Turns on Languages, in Programming |
 | Local AI | LM Studio, and ROCm on an AMD GPU |
-| Social | Vesktop, Spotify and Obsidian |
+| Social | Discord (Vesktop), Spotify and Obsidian |
 | Rattle | [Rattle](https://github.com/anthropics/rattle), Anthropic's language for programs with proofs, for you and Claude. Fedora only. An experiment that takes hours to build, so it's on only if you pick it. Turns on Claude Code |
+
+Take a whole module, or open it and pick only the apps you want: Discord without Spotify, say.
 
 Change your mind with `dot modules`, or on Fedora with Modules… in the top bar's menu. Turning one off
 lists what it would uninstall and asks first. Your files, saves and projects stay.
@@ -69,7 +71,7 @@ lists what it would uninstall and asks first. Your files, saves and projects sta
 | --- | --- |
 | `dot install` | Sets everything up, and applies what you change here |
 | `dot update` | Updates the dotfiles, packages, apps and tools |
-| `dot modules` | Turns modules on and off |
+| `dot modules` | Turns modules, and the apps in them, on and off |
 | `dot uninstall` | Removes the links and puts your old files back |
 
 On Fedora, an icon in the top bar shows what's waiting and updates it all, with no terminal.
