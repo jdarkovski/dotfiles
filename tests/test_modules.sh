@@ -461,3 +461,38 @@ ok "what came along is said" grep -qF "Rattle needs Languages and Claude Code, s
 eq "space on extras opens it, and turns nothing on" "ok" "$(pick 'jjjjj hj\n')"
 eq "an app brings what it needs" "ok programming programming/languages game-dev game-dev/godot" "$(pick 'jl hjjjjj\n')"
 eq "all, then none" "ok" "$(pick 'aak\n' social)"
+# a small terminal: nothing is drawn past its height, where each redraw would leave lines behind, and the row you're on
+# is always there
+sed -i '/^stty rows/d' "$T/pick.sh"
+for size in 24x80 12x80 6x40 12x20 3x5; do
+  SIZE=$size pick 'jjjj jj\n' >"$T/small"
+  eq "it works at $size" "ok social social/discord social/spotify social/obsidian" "$(cat "$T/small")"
+  while read -r up; do
+    ((up < ${size%x*})) || fail "at $size it goes up $up lines"
+  done < <(grep -oE $'\033\\[[0-9]+A' "$T/shown" | tr -dc '0-9\n')
+  # every drawing has the mark, and the last is on apply
+  python3 - "$T/shown" <<'PY' || fail "at $size a drawing has no row marked"
+import re, sys
+for frame in re.split(r"\x1b\[\d+A", open(sys.argv[1]).read()):
+    if "\x1b[J" in frame and "❯" not in frame: sys.exit(1)
+PY
+done
+# ctrl+c ends the list too, and doesn't leave it reading what you type next
+cat >"$T/int.sh" <<EOF2
+set -euo pipefail
+export DOT_OS=fedora
+source "$REPO/lib.sh"
+load_steps fedora
+mapfile -t want < <(modules_pick "Pick." look)
+echo "went on"
+EOF2
+cat >"$T/out.sh" <<EOF2
+trap : INT
+bash "$T/int.sh"
+sleep 0.5
+if command -p pgrep -f "$T/int.sh" >/dev/null; then echo "still there"; fi
+EOF2
+python3 "$REPO/tests/type.py" '\x03' bash "$T/out.sh" >"$T/shown" || true
+no "the list is gone" grep -q "still there" "$T/shown"
+no "and nothing came of it" grep -q "went on" "$T/shown"
+ok "the cursor is back" grep -qF $'\033[?25h' "$T/shown"

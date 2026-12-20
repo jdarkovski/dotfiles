@@ -12,7 +12,8 @@ skills (`ue-…`: how to write each system). This skill says how to work here. W
 
 1. The engine: on Fedora `~/.local/opt/UnrealEngine`, on macOS `/Users/Shared/Epic Games/UE_<version>`. `ENGINE` below.
    Missing? Ask the user to get it: `dot install` says how. Epic has it behind a sign-in, so you can't.
-2. Run **`unreal-project`** in the project, with the editor closed, if `.mcp.json` has no `unreal-mcp` or the `ue-`
+2. Run **`unreal-project`** in the project, with the editor closed, if `.mcp.json` has no `unreal-mcp` (or
+   Epic's `unreal-mcp-proxy`) or the `ue-`
    skills aren't there. Then Claude has to be started again in the project's folder to see them. Run it again after
    adding a class or a module, so the list C++ completion reads is up to date.
 3. The `ue-` skills were checked against Unreal 5.8. Read the engine's version in `ENGINE/Engine/Build/Build.version`, and

@@ -18,6 +18,11 @@ All notable changes to this project are documented here. The format is based on
 
 - Claude has the `unity-workflow` skill only where Unity is on.
 
+### Fixed
+
+- Ctrl+C in the terminal's list of modules ends it. It went on behind the prompt, and took what you typed next.
+- The terminal's list of modules fits a small terminal, such as a tmux pane, with the row you're on always in sight.
+
 ## [2.0.0] - 2026-12-20
 
 **Before you update:** if Firefox has logins saved, export them from `about:logins` first. Its password manager is off

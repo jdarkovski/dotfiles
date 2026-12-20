@@ -11,7 +11,9 @@ source "$dotfiles/shared/claude.sh"
 # shellcheck source-path=SCRIPTDIR source=../../../../shared/unreal.sh
 source "$dotfiles/shared/unreal.sh"
 
-file=$(unreal_project_file "${1:-$PWD}") || die "no unreal project (a .uproject file) ${1:+at $1}${1:-here, above here, or in ./game}"
+where="here, above here, or in ./game"
+if (($#)); then where="at $1"; fi
+file=$(unreal_project_file "${1:-$PWD}") || die "no unreal project (a .uproject file) $where"
 project=$(dirname "$file")
 jq -e 'type == "object"' "$file" >/dev/null 2>&1 || die "$file isn't valid json"
 engine=$(unreal_engine) || die "no unreal engine: run dot install, which says how to get it"
@@ -26,4 +28,6 @@ if module_on claude; then
 fi
 unreal_clangd "$engine" "$file"
 todo_print
-echo "$(basename "$file" .uproject) is set up. Open it in Unreal, then start Claude in $project."
+next="Open it in Unreal"
+if module_on claude; then next+=", then start Claude in $project"; fi
+echo "$(basename "$file" .uproject) is set up. $next."

@@ -547,7 +547,7 @@ modules_steps() {
 # with its apps, as in the window (updater.js). it prints ok and then the ones picked, one a line, or nothing when
 # it's called off; the list itself is drawn on the terminal
 modules_pick() {
-  local title=$1 key rest id page="" at=0 from=0 note="" drawn=0 on start
+  local title=$1 key rest id page="" at=0 from=0 note="" drawn=0 on start terminal
   local -a rows picked others
   shift
   on=" $(modules_with "$@" | paste -sd' ' -) " start=$on
@@ -561,9 +561,15 @@ modules_pick() {
     if [[ $id != */* && -z ${apps[$id]:-} ]]; then apps[extras]+="$id "; fi
   done
   {
-    # the cursor is back however this ends
-    trap 'printf "\033[?25h" >/dev/tty' EXIT
-    printf '\033[?25l\n'
+    # keys held down aren't shown between two reads, and lines past the edge are cut. all of it is back as it was
+    # however this ends, and ctrl+c does end it: bash has a <(…) like the one this runs in ignore that otherwise, so
+    # the list would go on after the script, and take what's typed next
+    terminal=$(stty -g)
+    # shellcheck disable=SC2064 # the terminal as it is now
+    trap "stty $terminal </dev/tty; printf '\\033[?25h\\033[?7h' >/dev/tty" EXIT
+    trap 'exit 130' INT
+    stty -echo
+    printf '\033[?25l\033[?7l\n'
     while :; do
       rows=()
       if [[ -n $page ]]; then
@@ -643,15 +649,17 @@ modules_pick_others() {
 }
 
 # modules_pick_draw: the page modules_pick is on, over the one it drew last, in one go so it doesn't flicker. every line
-# is cut to the terminal's width, as one that wrapped would put the next drawing in the wrong place
+# is cut to the terminal's width, and there are no more of them than it has rows, as the next drawing would be in the
+# wrong place otherwise
 modules_pick_draw() {
-  local width row id app text dots pad line change="" out="" dim=$'\033[2m' bold=$'\033[1m' here=$'\033[1;34m' plain=$'\033[0m'
-  local dot_on=$'\033[32m●\033[0m' dot_off=$'\033[2m○\033[0m' height=0 help
-  local -a words names
-  width=$(stty size 2>/dev/null </dev/tty | cut -d' ' -f2) || width=80
-  if [[ ! $width =~ ^[1-9][0-9]*$ ]] || ((width < 34)); then width=80; fi
+  local width height room first mark=0 row id app text dots pad line change="" dim=$'\033[2m' bold=$'\033[1m' here=$'\033[1;34m' plain=$'\033[0m'
+  local dot_on=$'\033[32m●\033[0m' dot_off=$'\033[2m○\033[0m' help
+  local -a words names lines=() full
+  read -r height width < <(stty size 2>/dev/null </dev/tty) || true
+  if [[ ! ${width:-} =~ ^[1-9][0-9]*$ ]]; then width=80; fi
+  if [[ ! ${height:-} =~ ^[1-9][0-9]*$ ]]; then height=24; fi
   # add <style> <text>: one line
-  add() { text=$2 out+="$1${text:0:width - 1}$plain"$'\033[K\n' height=$((height + 1)); }
+  add() { text=$2 lines+=("${text:+$1${text:0:width - 1}$plain}"); }
 
   if [[ -z $page ]]; then
     add "$bold" "$title"
@@ -664,17 +672,17 @@ modules_pick_draw() {
   add "" ""
   for row in "${!rows[@]}"; do
     id=${rows[row]} line="  " names=() dots="" pad=""
-    if ((row == at)); then line="$here❯ "; fi
+    if [[ $id == apply ]]; then add "" ""; fi
+    if ((row == at)); then line="$here❯ " mark=${#lines[@]}; fi
     if [[ $id == apply ]]; then
-      add "" ""
-      out+="${line}Apply$plain"$'\033[K\n' height=$((height + 1))
+      lines+=("${line}Apply$plain")
       continue
     fi
     if [[ -n $page ]]; then
       if [[ $on == *" $id "* ]]; then dots=$dot_on; else dots=$dot_off; fi
       printf -v text '%-15s' "${MODULE_NAME[$id]}"
       if ((row == at)); then text=$here$text$plain; fi
-      out+="$line$plain$dots $text $dim${MODULE_WHAT[$id]:0:width - 21}$plain"$'\033[K\n' height=$((height + 1))
+      lines+=("$line$plain$dots $text $dim${MODULE_WHAT[$id]:0:width > 21 ? width - 21 : 0}$plain")
       continue
     fi
     read -ra words <<<"${apps[$id]}"
@@ -689,7 +697,7 @@ modules_pick_draw() {
     fi
     if [[ $id == extras ]]; then app=Extras; else app=${MODULE_NAME[$id]}; fi
     printf -v app '%-15s' "$app"
-    out+="$line$app$plain $dots$pad$dim${text:0:width > 33 ? width - 33 : 0}$plain"$'\033[K\n' height=$((height + 1))
+    lines+=("$line$app$plain $dots$pad$dim${text:0:width > 33 ? width - 33 : 0}$plain")
   done
 
   # what it comes to so far, and why something came along
@@ -704,7 +712,24 @@ modules_pick_draw() {
   add "$dim" "$note"
   add "" ""
   add "$dim" "$help"
-  if ((drawn)); then printf '\033[%dA' "$drawn"; fi
-  printf '%s\033[J' "$out"
-  drawn=$height
+
+  # where it doesn't all fit, it goes without the empty lines, and then it's what's around the row you're on
+  room=$((height > 1 ? height - 1 : 1))
+  if ((${#lines[@]} > room)); then
+    full=("${lines[@]}") lines=() first=$mark
+    for row in "${!full[@]}"; do
+      if ((row == first)); then mark=${#lines[@]}; fi
+      if [[ -n ${full[row]} ]]; then lines+=("${full[row]}"); fi
+    done
+    first=$((mark - room / 2))
+    if ((first > ${#lines[@]} - room)); then first=$((${#lines[@]} - room)); fi
+    if ((first < 0)); then first=0; fi
+    lines=("${lines[@]:first:room}")
+  fi
+  # a terminal made smaller since has only its own rows to go up
+  if ((drawn > room)); then drawn=$room; fi
+  printf -v line '%s\033[K\n' "${lines[@]}"
+  if ((drawn)); then printf '\r\033[%dA' "$drawn"; fi
+  printf '%s\033[J' "$line"
+  drawn=${#lines[@]}
 }

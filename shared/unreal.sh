@@ -34,47 +34,52 @@ unreal_engine() {
 }
 
 # unreal_version <engine>: as 5.9.0
-unreal_version() {
+unreal_version() { unreal_version_in "$1/Engine/Build/Build.version"; }
+
+# unreal_version_in <file>: the version a Build.version has in it
+unreal_version_in() {
   jq -er '[.MajorVersion, .MinorVersion, .PatchVersion] | if all(type == "number") then join(".") else empty end' \
-    "$1/Engine/Build/Build.version" 2>/dev/null
+    "$1" 2>/dev/null
 }
 
 # unreal_has_server <version>: epic's mcp server came with 5.8
 unreal_has_server() { [[ $(printf '%s\n' 5.8 "$1" | sort -V | head -n 1) == 5.8 ]]; }
 
+# unreal_unzip <option>...: unzip, where a warning about a zip it could read all the same isn't a failure
+unreal_unzip() { unzip "$@" || (($? == 1)); }
+
 # unreal_unpack <zip>: the engine in it as ~/.local/opt/UnrealEngine-<version>, with ~/.local/opt/UnrealEngine a link to
-# it. it's unpacked beside that first, so one that's cut short is never taken for an engine
+# it. it's unpacked beside that first, so one that's cut short is never taken for an engine. what would stop it is
+# looked at before, as unpacking takes minutes
 unreal_unpack() {
-  local zip=$1 opt=$HOME/.local/opt new need free root version
-  new=$opt/UnrealEngine.new
-  mkdir -p "$opt"
-  rm -rf "$new"
-  need=$(unzip -Zt "$zip" 2>/dev/null | sed -nE 's/^[0-9]+ files?, ([0-9]+) bytes uncompressed.*/\1/p')
+  local zip=$1 opt=$HOME/.local/opt link new need free entry version
+  link=$opt/UnrealEngine new=$opt/UnrealEngine.new
+  need=$(unreal_unzip -Zt "$zip" 2>/dev/null | sed -nE 's/^[0-9]+ files?, ([0-9]+) bytes uncompressed.*/\1/p') || need=""
   [[ -n $need ]] || die "$zip isn't a zip that can be read; download it again"
-  free=$(df --output=avail -B1 "$opt" | tail -n 1 | tr -dc 0-9)
-  ((free > need)) || die "unreal engine needs $((need / 1000000000 + 1)) GB of free space in $opt, and there's $((free / 1000000000)) GB"
-  say "unpacking $((need / 1000000000 + 1)) GB, which takes a few minutes"
-  if ! unzip -q "$zip" -d "$new"; then
-    rm -rf "$new"
-    die "couldn't unpack $zip; download it again"
-  fi
-  root=$(find "$new" -maxdepth 4 -path '*/Engine/Build/Build.version' -print -quit)
-  root=${root%/Engine/Build/Build.version}
-  if [[ -z $root ]] || ! version=$(unreal_version "$root"); then
-    rm -rf "$new"
+  entry=$(unreal_unzip -Z1 "$zip" '*Engine/Build/Build.version' 2>/dev/null | sed -n 1p) || entry=""
+  if [[ -z $entry ]] || ! version=$(unreal_unzip -p "$zip" "$entry" 2>/dev/null | unreal_version_in /dev/stdin); then
     die "there's no unreal engine in $zip"
   fi
+  if [[ -L $link && $(readlink "$link") != UnrealEngine-* && $(readlink "$link") != "$opt"/UnrealEngine-* ]]; then
+    die "$link is a link of your own, to $(readlink "$link"), so it stays; move it aside to use the engine in the zip"
+  elif [[ -e $link && ! -L $link ]]; then
+    die "$link is a folder of your own, so it stays; move it aside to use the engine in the zip"
+  fi
   if [[ -e $opt/UnrealEngine-$version ]]; then
-    rm -rf "$new"
     say "unreal engine $version is here already, so it's left as it is"
   else
-    mv "$root" "$opt/UnrealEngine-$version"
+    mkdir -p "$opt"
     rm -rf "$new"
+    free=$(df --output=avail -B1 "$opt" | tail -n 1 | tr -dc 0-9)
+    ((free > need)) || die "unreal engine needs $((need / 1000000000 + 1)) GB of free space in $opt, and there's $((free / 1000000000)) GB"
+    say "unpacking $((need / 1000000000 + 1)) GB, which takes a few minutes"
+    # shellcheck disable=SC2064 # the folder's name is put in now, as it's gone with this function
+    trap "rm -rf $(printf %q "$new")" EXIT
+    unreal_unzip -q "$zip" -d "$new" || die "couldn't unpack $zip; download it again"
+    entry=$new/${entry%Engine/Build/Build.version}
+    mv "${entry%/}" "$opt/UnrealEngine-$version"
   fi
-  if [[ -e $opt/UnrealEngine && ! -L $opt/UnrealEngine ]]; then
-    die "$opt/UnrealEngine is a folder of your own, so it stays; the engine is in $opt/UnrealEngine-$version"
-  fi
-  ln -sfn "UnrealEngine-$version" "$opt/UnrealEngine"
+  ln -sfn "UnrealEngine-$version" "$link"
 }
 
 # unreal_launcher <engine>: the editor in gnome's app grid, and .uproject files opening in it
@@ -86,7 +91,7 @@ unreal_launcher() {
   if [[ ! -f $icon ]]; then
     # the engine's own, wherever this release has it
     from=$(find "$1/Engine/Content" "$1/Engine/Source/Programs/UnrealVS" "$1/Engine/Source/Runtime/Launch/Resources" \
-      \( -iname 'UE*Icon*.png' -o -iname 'UnrealEngine*.png' -o -path '*UnrealVS/Resources/Preview.png' \) -print -quit 2>/dev/null) || from=""
+      \( -iname 'UE*Icon*.png' -o -iname 'UnrealEngine*.png' -o -path '*UnrealVS/Resources/Preview.png' \) -print -quit 2>/dev/null) || true
     if [[ -n $from ]]; then
       mkdir -p "${icon%/*}"
       cp -f "$from" "$icon"
@@ -124,7 +129,11 @@ XML
 # unreal_project_file [path]: the .uproject at path, or that path is in: it, a parent, or its ./game
 unreal_project_file() {
   local start=${1:-$PWD} dir file
-  if [[ -f $start && $start == *.uproject ]]; then start=$(dirname "$start"); fi
+  if [[ -f $start && $start == *.uproject ]]; then
+    dir=$(cd "$(dirname "$start")" && pwd) || return 1
+    echo "$dir/$(basename "$start")"
+    return 0
+  fi
   start=$(cd "$start" 2>/dev/null && pwd) || return 1
   dir=$start
   while :; do
@@ -136,6 +145,16 @@ unreal_project_file() {
   return 1
 }
 
+# unreal_write <file> <text>: puts the text in the file in one go, keeping who can read and write it and the line ends it
+# has. where the file is a link, it's the one it leads to that changes. it fails where that's read-only
+unreal_write() {
+  local file text=${2//$'\r'/} end=$'\n'
+  file=$(readlink -f "$1") || return 1
+  [[ -w $file ]] || return 1
+  if [[ $(head -n 1 "$file") == *$'\r' ]]; then text=${text//$'\n'/$'\r\n'} end=$'\r\n'; fi
+  cp -p "$file" "$file.new" && printf '%s' "$text$end" >"$file.new" && mv -f "$file.new" "$file"
+}
+
 # unreal_plugins <.uproject>: epic's server, and the tools it serves, on in the project
 unreal_plugins() {
   local new
@@ -144,7 +163,7 @@ unreal_plugins() {
     else . + [{Name: $name, Enabled: true}] end))' "$1" 2>/dev/null) || return 1
   [[ $(jq -S . <<<"$new") != "$(jq -S . "$1")" ]] || return 0
   say "turning on epic's mcp server in $(basename "$1")"
-  printf '%s\n' "$new" >"$1.new" && mv -f "$1.new" "$1"
+  unreal_write "$1" "$new" || die "$1 is read-only; check it out, or make it writable, then run unreal-project again"
 }
 
 # unreal_saved <project>: where the editor keeps this computer's own settings for a project, which git leaves out
@@ -152,18 +171,23 @@ unreal_saved() { echo "$1/Saved/Config/$([[ $(os_id) == macos ]] && echo Mac || 
 
 # unreal_ini <file> <section> <key> <value>: one setting in an .ini file, in place of any it had
 unreal_ini() {
-  local file=$1
+  local file=$1 new
   mkdir -p "${file%/*}"
   [[ -f $file ]] || : >"$file"
-  awk -v section="[$2]" -v key="$3" -v value="$4" '
+  if [[ $(head -c 2 "$file" | od -An -tx1 | tr -d ' \n') =~ ^(fffe|feff)$ ]]; then
+    warn "$file is in UTF-16, so it's left as it is; set $3 to $4 in the editor"
+    return 0
+  fi
+  new=$(awk -v section="[$2]" -v key="$3" -v value="$4" '
     function put() { print key "=" value; done = 1 }
     { line = $0; sub(/\r$/, "", line) }
     line ~ /^\[/ { if (mine && !done) put(); mine = (line == section); print; if (mine && !done) put(); next }
     mine && index(line, key "=") == 1 { next }
     { print }
     END { if (!done) { if (NR) print ""; print section; put() } }
-  ' "$file" >"$file.new"
-  if cmp -s "$file" "$file.new"; then rm -f "$file.new"; else mv -f "$file.new" "$file"; fi
+  ' "$file")
+  [[ ${new//$'\r'/} != "$(tr -d '\r' <"$file")" ]] || return 0
+  unreal_write "$file" "$new" || warn "$file is read-only, so $3 isn't set in it"
 }
 
 # unreal_server <project>: the server starts with the editor and reports nothing to epic. an open editor writes its
@@ -192,7 +216,7 @@ unreal_mcp() {
   fi
   [[ $(jq -S . <<<"$new") != "$(jq -S . "$file")" ]] || return 0
   say "telling claude where the editor's mcp server is"
-  printf '%s\n' "$new" >"$file.new" && mv -f "$file.new" "$file"
+  unreal_write "$file" "$new" || warn "$file is read-only, so claude isn't told where the server is"
 }
 
 # unreal_unseen <project> <path>...: paths in the project that git on this computer leaves out, as they name folders
@@ -204,8 +228,13 @@ unreal_unseen() {
   [[ $exclude == /* ]] || exclude=$project/$exclude
   prefix=$(git -C "$project" rev-parse --show-prefix)
   mkdir -p "${exclude%/*}"
+  # a last line with no end would run into the first of these
+  if [[ -s $exclude && -n $(tail -c 1 "$exclude") ]]; then echo >>"$exclude"; fi
   for path; do
-    grep -qxF "/$prefix$path" "$exclude" 2>/dev/null || echo "/$prefix$path" >>"$exclude"
+    # git reads these as patterns, so what means something in one is marked as itself
+    # shellcheck disable=SC2001 # a class of characters, each kept
+    path=$(sed 's/[][\\*?]/\\&/g' <<<"/$prefix$path")
+    grep -qxF -- "$path" "$exclude" 2>/dev/null || printf '%s\n' "$path" >>"$exclude"
   done
 }
 
@@ -220,7 +249,7 @@ unreal_skills() {
     skill=${skill%/}
     link=$1/.claude/skills/${skill##*/}
     [[ -f $skill/SKILL.md ]] || continue
-    if [[ -e $link && ! -L $link ]]; then
+    if [[ -e $link || -L $link ]] && [[ $(readlink "$link") != "$pack"/* ]]; then
       warn "this project has a ${skill##*/} skill of its own, so that one is left out"
       continue
     fi
