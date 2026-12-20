@@ -6,7 +6,7 @@ FIREFOX_POLICIES=/etc/firefox/policies/policies.json
 
 apps_install() {
   apps_flatpaks
-  for_module social apps_spotify
+  for_module social/spotify apps_spotify
   for_module look apps_gtk_css
   apps_releases
   font_install || todo "the nerd font didn't install; dot update tries again"
@@ -96,7 +96,7 @@ apps_blockbench_icon() {
 # apps_modules: the apps of the modules that are on now
 apps_modules() {
   apps_flatpaks
-  for_module social apps_spotify
+  for_module social/spotify apps_spotify
   for_module look apps_gtk_css
   apps_releases
 }

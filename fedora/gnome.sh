@@ -62,12 +62,12 @@ gnome_look_install() {
   gnome_extensions "${look[@]}"
 }
 
-# gnome_dev_install: game dev's extensions alone, as the others may have been turned off by you since install
+# gnome_dev_install: unity's extensions alone, as the others may have been turned off by you since install
 gnome_dev_install() {
   local uuid
   local -a dev
   [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]] && have gsettings || return 0
-  mapfile -t dev < <(list_of game-dev "$DOTFILES/fedora/extensions.txt")
+  mapfile -t dev < <(list_of game-dev/unity "$DOTFILES/fedora/extensions.txt")
   for uuid in "${dev[@]}"; do ego_install "$uuid" || todo "$uuid didn't install; dot update tries again"; done
   gnome_extensions_off disabled "${dev[@]}"
   gnome_extensions "${dev[@]}"

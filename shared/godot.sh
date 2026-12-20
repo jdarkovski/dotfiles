@@ -243,8 +243,8 @@ godot_uninstall() {
   local f dir
   dir=$(app_dir godot Godot)
   if running godot Godot; then
-    warn "Godot is open, so it still opens scripts with godot-nvim: close it and run $(undo_again game-dev)"
-    MODULES_AGAIN+=(game-dev)
+    warn "Godot is open, so it still opens scripts with godot-nvim: close it and run $(undo_again game-dev/godot)"
+    MODULES_AGAIN+=(game-dev/godot)
     return 0
   fi
   for f in "$dir"/editor_settings-*.tres; do

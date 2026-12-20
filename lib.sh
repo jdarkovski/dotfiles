@@ -93,21 +93,34 @@ keep_sudo() {
 # modules_file: the modules that are on here, one a line (shared/modules.txt names them all)
 modules_file() { printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/modules"; }
 
-# modules_on: the modules that are on; all but the ones you have to pick yourself where none were picked, as on ubuntu server, which has none
-# of their apps, and on a computer from before there were modules
+# modules_on: the modules that are on, and their parts, in modules.txt's order. where none were picked, as on
+# ubuntu server, which has none of their apps, and on a computer from before there were modules, that's all but
+# the ones you have to pick yourself. a module that's saved has all its parts on, and a part has its module on
 modules_on() {
-  local file
-  file=$(modules_file)
-  case $(os_id) in
-    fedora | macos) if [[ -f $file ]]; then sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$file"; return 0; fi ;;
-  esac
-  sed -e '/^#/d' -e '/|pick$/d' -e 's/|.*//' -e '/^$/d' "$DOTFILES/shared/modules.txt"
+  local os file="" column=4
+  os=$(os_id)
+  if [[ $os == macos ]]; then column=5; fi
+  if [[ $os == fedora || $os == macos ]] && [[ -f $(modules_file) ]]; then file=$(modules_file); fi
+  awk -F'|' -v column="$column" -v file="$file" '
+    BEGIN {
+      if (file != "") while ((getline line < file) > 0) {
+        sub(/#.*/, "", line); gsub(/[ \t]/, "", line)
+        if (line != "") saved[line] = 1
+      }
+    }
+    /^#/ || $column == "" { next }
+    {
+      module = $1; sub(/\/.*/, "", module); ids[++n] = $1
+      if (file == "" ? $NF != "pick" : ($1 in saved) || (module in saved)) on[$1] = on[module] = 1
+    }
+    END { for (i = 1; i <= n; i++) if (ids[i] in on) print ids[i] }
+  ' "$DOTFILES/shared/modules.txt"
 }
 
-# module_on <module>: true while it's on
+# module_on <module|part>: true while it's on, as a module is while any of its parts is
 module_on() { grep -qxF -- "$1" <<<"$(modules_on)"; }
 
-# for_module <module> <cmd...>: runs the command while the module is on
+# for_module <module|part> <cmd...>: runs the command while the module is on
 for_module() {
   local module=$1
   shift
@@ -123,8 +136,8 @@ list_off() { list_items off "$1"; }
 
 # list_of <module> <file>: the items that belong to a module, on or off
 list_of() {
-  sed -e 's/#.*//' "$2" | sed -nE "/[[:space:]]@$1([[:space:]]|\$)/{
-    s/([[:space:]]+@!?[a-z][a-z-]*)+[[:space:]]*\$//
+  sed -e 's/#.*//' "$2" | sed -nE "\\%[[:space:]]@$1([[:space:]]|\$)%{
+    s%([[:space:]]+@!?[a-z][a-z/-]*)+[[:space:]]*\$%%
     p
   }"
 }
@@ -138,7 +151,7 @@ list_items() {
   fi
   awk -v want="$1" -v on=" $(modules_on | tr '\n' ' ')" '{
     tagged = 0; keep = 0
-    while (match($0, /[ \t]+@!?[a-z][a-z-]*$/)) {
+    while (match($0, /[ \t]+@!?[a-z][a-z\/-]*$/)) {
       tag = substr($0, RSTART, RLENGTH); $0 = substr($0, 1, RSTART - 1)
       sub(/^[ \t]+@/, "", tag); tagged = 1
       if (substr(tag, 1, 1) == "!") { if (!index(on, " " substr(tag, 2) " ")) keep = 1 }

@@ -10,57 +10,138 @@ MODULES_AGAIN=()
 # what the change that's being made turns on and off, the ids with spaces around them
 MODULES_ADDED="" MODULES_REMOVED=""
 
-# module_list: the id of every module there is on this os, one a line
+# modules_table: modules.txt as this os has it, in MODULE_IDS, in order, and MODULE_NAME, MODULE_NEEDS and
+# MODULE_WHAT by id. a part's id is its module's and its own, as in social/discord
+modules_table() {
+  local id name needs what macos _ os
+  os=$(os_id)
+  MODULE_IDS=()
+  declare -gA MODULE_NAME=() MODULE_NEEDS=() MODULE_WHAT=()
+  while IFS='|' read -r id name needs what macos _; do
+    if [[ $os == macos ]]; then what=$macos; fi
+    if [[ -z $id || $id == '#'* || -z $what ]]; then continue; fi
+    MODULE_IDS+=("$id")
+    MODULE_NAME[$id]=$name MODULE_NEEDS[$id]=$needs MODULE_WHAT[$id]=$what
+  done <"$DOTFILES/shared/modules.txt"
+}
+
+# module_list: the id of every module and part there is on this os, one a line, each module before its parts
 module_list() {
-  list "$DOTFILES/shared/modules.txt" | awk -F'|' -v n="$([[ $(os_id) == macos ]] && echo 5 || echo 4)" '$n != "" { print $1 }'
+  modules_table
+  printf '%s\n' "${MODULE_IDS[@]}"
 }
 
-# module_field <module> <name|needs|what>: one of its fields in modules.txt
-module_field() {
-  local n
-  case $2 in
-    name) n=2 ;;
-    needs) n=3 ;;
-    what) if [[ $(os_id) == macos ]]; then n=5; else n=4; fi ;;
-  esac
-  list "$DOTFILES/shared/modules.txt" | awk -F'|' -v id="$1" -v n="$n" '$1 == id { print $n }'
-}
+# module_parts <module>: the ids of its parts, if it has any
+module_parts() { module_list | awk -v module="$1/" 'index($0, module) == 1'; }
 
-# module_names <module>...: their names, as a sentence has them
-module_names() {
+# module_whole <module|part>...: those, and all the parts of each module
+module_whole() {
   local id
-  local -a names=()
-  for id; do names+=("$(module_field "$id" name)"); done
-  ((${#names[@]})) && and_list "${names[@]}"
+  for id; do
+    echo "$id"
+    module_parts "$id"
+  done
 }
 
-# modules_with <module>...: those and every one they need, in modules.txt's order
+# module_field <module|part> <name|needs|what>: one of its fields in modules.txt
+module_field() {
+  modules_table
+  case $2 in
+    name) echo "${MODULE_NAME[$1]:-}" ;;
+    needs) echo "${MODULE_NEEDS[$1]:-}" ;;
+    what) echo "${MODULE_WHAT[$1]:-}" ;;
+  esac
+}
+
+# module_names <module|part>...: their names, as a sentence has them; a part that two modules have is named with
+# its module
+module_names() {
+  local id other name
+  local -a names=()
+  modules_table
+  for id; do
+    name=${MODULE_NAME[$id]:-$id}
+    if [[ $id == */* ]]; then
+      for other in "${MODULE_IDS[@]}"; do
+        if [[ $other == */"${id#*/}" && $other != "$id" ]]; then
+          name+=" in ${MODULE_NAME[${id%/*}]}"
+          break
+        fi
+      done
+    fi
+    names+=("$name")
+  done
+  if ((${#names[@]})); then and_list "${names[@]}"; fi
+}
+
+# modules_with <module|part>...: those and every one they need, in modules.txt's order. a part needs its module, and
+# a module with none of its parts there means all of them
 modules_with() {
   local id need more=1 set=" $* "
+  modules_table
+  for id; do
+    if [[ $id != */* && $set != *" $id/"* ]]; then set+="$(module_parts "$id" | paste -sd' ' -) "; fi
+  done
   while ((more)); do
     more=0
     for id in $set; do
-      for need in $(module_field "$id" needs); do
+      need=${MODULE_NEEDS[$id]:-}
+      if [[ $id == */* ]]; then need+=" ${id%/*}"; fi
+      for need in $need; do
         if [[ $set != *" $need "* ]]; then set+="$need " more=1; fi
       done
     done
   done
-  for id in $(module_list); do if [[ $set == *" $id "* ]]; then echo "$id"; fi; done
+  for id in "${MODULE_IDS[@]}"; do if [[ $set == *" $id "* ]]; then echo "$id"; fi; done
 }
 
-# modules_needing <module>...: the modules that can't be on without one of those, and those themselves
-modules_needing() {
-  local id need more=1 set=" $* "
+# modules_without <set> <module|part>...: what's left of the set with those off: a module goes with its last part,
+# a part with its module, and anything with what it needs
+modules_without() {
+  local id need part goes left more=1 set=" $1 " out
+  shift
+  modules_table
+  out=" $* "
   while ((more)); do
     more=0
-    for id in $(module_list); do
-      [[ $set != *" $id "* ]] || continue
-      for need in $(module_field "$id" needs); do
-        if [[ $set == *" $need "* ]]; then set+="$id " more=1; fi
-      done
+    for id in $set; do
+      [[ $out != *" $id "* ]] || continue
+      goes=0 left=0
+      need=${MODULE_NEEDS[$id]:-}
+      if [[ $id == */* ]]; then need+=" ${id%/*}"; fi
+      for need in $need; do if [[ $out == *" $need "* ]]; then goes=1; fi; done
+      if [[ $set == *" $id/"* ]]; then
+        for part in $set; do if [[ $part == "$id"/* && $out != *" $part "* ]]; then left=1; fi; done
+        if ((!left)); then goes=1; fi
+      fi
+      if ((goes)); then out+="$id " more=1; fi
     done
   done
-  for id in $(module_list); do if [[ $set == *" $id "* ]]; then echo "$id"; fi; done
+  for id in "${MODULE_IDS[@]}"; do
+    if [[ $set == *" $id "* && $out != *" $id "* ]]; then echo "$id"; fi
+  done
+}
+
+# modules_all_of <module> <set>: whether every part of the module is in the set, as it is for one without parts
+modules_all_of() {
+  local part
+  for part in $(module_parts "$1"); do [[ " $2 " == *" $part "* ]] || return 1; done
+}
+
+# modules_said <on|off> <module|part>...: the ones to name for that change: a module stands for its parts where all
+# of them come, or where it goes, and otherwise its parts are named
+modules_said() {
+  local which=$1 id module set
+  shift
+  set=" $* "
+  for id; do
+    module=${id%/*}
+    if [[ $set == *" $module "* ]] && { [[ $which == off ]] || modules_all_of "$module" "$set"; }; then
+      if [[ $id == "$module" ]]; then echo "$id"; fi
+    elif [[ $id == */* ]]; then
+      echo "$id"
+    fi
+  done
 }
 
 # modules_minus <set> <module>...: the set's modules that aren't among the others, one a line
@@ -69,14 +150,22 @@ modules_minus() {
   for id in $1; do if [[ $out != *" $id "* ]]; then echo "$id"; fi; done
 }
 
-# modules_save <module>...: these are the ones that are on here
+# modules_save <module|part>...: these are the ones that are on here. a module that's all on is saved by itself, so
+# it has any part it's given later too
 modules_save() {
-  local file
+  local file id set=" $* "
   file=$(modules_file)
   mkdir -p "${file%/*}"
   {
     echo "# the dotfiles' modules that are on here; dot modules changes them"
-    if (($#)); then printf '%s\n' "$@"; fi
+    for id in $(module_list); do
+      [[ $set == *" $id "* ]] || continue
+      if [[ $id == */* ]]; then
+        modules_all_of "${id%/*}" "$set" || echo "$id"
+      elif [[ $set != *" $id/"* ]] || modules_all_of "$id" "$set"; then
+        echo "$id"
+      fi
+    done
   } >"$file.new"
   mv -f "$file.new" "$file"
 }
@@ -297,12 +386,21 @@ modules_plan() {
   mapfile -t want < <(modules_with "$@")
   mapfile -t added < <(modules_turning on "${want[@]}")
   mapfile -t removed < <(modules_turning off "${want[@]}")
+  mapfile -t added < <(modules_said on "${added[@]}")
+  mapfile -t removed < <(modules_said off "${removed[@]}")
   mapfile -t gone < <(modules_gone "${want[@]}")
   jq -nc --arg want "${want[*]}" --arg added "${added[*]}" --arg removed "${removed[*]}" \
     --arg gone "$(printf '%s\n' "${gone[@]}")" '
     def words: split(" ") | map(select(. != ""));
     {on: ($want | words), added: ($added | words), removed: ($removed | words),
       uninstalled: ($gone | split("\n") | map(select(. != "")))}'
+}
+
+# modules_say <on|off> <module|part>...: modules_said's, by name
+modules_say() {
+  local -a said
+  mapfile -t said < <(modules_said "$@")
+  module_names "${said[@]}"
 }
 
 # modules_turning <on|off> <module>...: the modules that go on, or off, when those are to be on and no others,
@@ -358,15 +456,18 @@ modules_gone() {
   rm -rf "$tmp"
 }
 
-# modules_json: every module, for the window
+# modules_json: every module, and after each its parts, for the window
 modules_json() {
-  local id
-  for id in $(module_list); do
-    jq -nc --arg id "$id" --arg name "$(module_field "$id" name)" --arg what "$(module_field "$id" what)" \
-      --arg needs "$(module_field "$id" needs)" --argjson on "$(module_on "$id" && echo true || echo false)" \
-      --argjson unfinished "$(grep -qxF "$id" <<<"$(modules_unfinished)" && echo true || echo false)" \
-      '{id: $id, name: $name, what: $what, needs: ($needs | split(" ") | map(select(. != ""))), on: $on, unfinished: $unfinished}'
-  done | jq -sc .
+  local id on left
+  on=" $(modules_on | paste -sd' ' -) " left=" $(modules_unfinished | paste -sd' ' -) "
+  modules_table
+  for id in "${MODULE_IDS[@]}"; do
+    printf '%s\t' "$id" "${MODULE_NAME[$id]}" "$(module_names "$id")" "${MODULE_WHAT[$id]}" "${MODULE_NEEDS[$id]}" \
+      "$([[ $on == *" $id "* ]] && echo on)" "$([[ $left == *" $id "* ]] && echo left)"
+    echo
+  done | jq -Rnc '[inputs | split("\t") | {id: .[0], name: .[1], label: .[2], what: .[3],
+    needs: (.[4] | split(" ") | map(select(. != ""))), on: (.[5] == "on"), unfinished: (.[6] == "left"),
+    parent: (if .[0] | contains("/") then .[0] | split("/")[0] else null end)}]'
 }
 
 # modules_set <module>...: turns these on and every other off, once you've said yes to what goes; the window has
@@ -376,7 +477,7 @@ modules_set() {
   local -a want added removed gone
   for id; do
     if ! grep -qxF -- "$id" <<<"$(module_list)"; then
-      die "there's no $id module; they are $(module_list | paste -sd' ' -)"
+      die "there's no $id module; dot modules list shows them all"
     fi
   done
   mapfile -t want < <(modules_with "$@")
@@ -387,8 +488,8 @@ modules_set() {
     say "nothing to change"
     return 0
   fi
-  if ((${#added[@]})); then say "turning on $(module_names "${added[@]}")"; fi
-  if ((${#removed[@]})); then say "turning off $(module_names "${removed[@]}")"; fi
+  if ((${#added[@]})); then say "turning on $(modules_say on "${added[@]}")"; fi
+  if ((${#removed[@]})); then say "turning off $(modules_say off "${removed[@]}")"; fi
   if ((${#removed[@]} + ${#gone[@]})) && [[ -z ${DOT_ASKPASS:-} ]]; then
     if ((${#gone[@]})); then
       printf '\nThese will be uninstalled. Your files, saves and projects stay.\n\n'
@@ -411,11 +512,11 @@ modules_set() {
   modules_leave "${MODULES_AGAIN[@]}"
 }
 
-# module_changed <module>...: true when one of them has just been turned on or off
+# module_changed <module|part>...: true when one of them, or a part of it, has just been turned on or off
 module_changed() {
   local id
   for id; do
-    if [[ "$MODULES_ADDED$MODULES_REMOVED" == *" $id "* ]]; then return 0; fi
+    if [[ "$MODULES_ADDED$MODULES_REMOVED" == *" $id"[\ /]* ]]; then return 0; fi
   done
   return 1
 }
@@ -443,57 +544,73 @@ modules_steps() {
   done
 }
 
-# modules_pick <title> <module>...: a list to turn modules on and off in, beginning with those on. it prints ok
-# and then the ones picked, one a line, or nothing when it's called off; the list itself is drawn on the terminal
+# modules_pick <title> <module|part>...: a list to turn modules on and off in, beginning with those on, where a
+# module opens to show its parts, one at a time so the list fits a small terminal. it prints ok and then the ones
+# picked, one a line, or nothing when it's called off; the list itself is drawn on the terminal
 modules_pick() {
-  local title=$1 key rest id i at=0 note="" drawn=0 on
-  local -a ids picked others
+  local title=$1 key rest id at=0 note="" drawn=0 on open="" row width
+  local -a rows picked others parts
   shift
-  mapfile -t ids < <(module_list)
   on=" $(modules_with "$@" | paste -sd' ' -) "
-  local -A label has
-  for id in "${ids[@]}"; do label[$id]=$(module_field "$id" name) has[$id]=$(module_field "$id" what); done
+  modules_table
   {
     # the cursor is back however this ends
     trap 'printf "\033[?25h" >/dev/tty' EXIT
     printf '\033[?25l\n\033[1m%s\033[0m\n\n' "$title"
     while :; do
-      ((drawn)) && printf '\033[%dA' "$drawn"
-      drawn=$((${#ids[@]} + 4))
-      modules_pick_row 0 1 Essentials "Terminal, Neovim, Firefox and git. Always on"
-      for i in "${!ids[@]}"; do
-        id=${ids[i]}
-        modules_pick_row "$((i == at))" "$([[ $on == *" $id "* ]] && echo 1 || echo 0)" "${label[$id]}" "${has[$id]}"
+      width=$(stty size 2>/dev/null </dev/tty | cut -d' ' -f2) || width=80
+      [[ $width =~ ^[1-9][0-9]*$ ]] || width=80
+      rows=()
+      for id in "${MODULE_IDS[@]}"; do
+        if [[ $id != */* || ${id%/*} == "$open" ]]; then rows+=("$id"); fi
       done
-      printf '\033[K\n\033[K%s\n' "$note"
-      printf '\033[K\033[2mup and down: move   space: on or off   a: all   enter: go ahead   q: cancel\033[0m\n'
+      if ((drawn)); then printf '\033[%dA' "$drawn"; fi
+      drawn=$((${#rows[@]} + 4))
+      modules_pick_row "$width" "" x " " Essentials "Terminal, Neovim, Firefox and git. Always on"
+      for row in "${!rows[@]}"; do modules_pick_line "$width" "$((row == at))" "${rows[row]}" "$on" "$open"; done
+      printf '\033[K\n\033[K%s\n' "${note:0:width - 1}"
+      rest="arrows: move and open  space: on or off  a: all  enter: go ahead  q: cancel"
+      printf '\033[K\033[2m%s\033[0m\n\033[J' "${rest:0:width - 1}"
       IFS= read -rsn1 key || key=q
       if [[ $key == $'\033' ]]; then
         rest=""
         read -rsn2 -t 0.1 rest || true
-        case $rest in '[A' | OA) key=k ;; '[B' | OB) key=j ;; "") key=q ;; *) key=- ;; esac
+        case $rest in
+          '[A' | OA) key=k ;; '[B' | OB) key=j ;; '[C' | OC) key=l ;; '[D' | OD) key=h ;;
+          "") key=q ;; *) key=- ;;
+        esac
       fi
-      note="" id=${ids[at]}
+      note="" id=${rows[at]}
       case $key in
-        k) at=$(((at + ${#ids[@]} - 1) % ${#ids[@]})) ;;
-        j) at=$(((at + 1) % ${#ids[@]})) ;;
+        k) at=$(((at + ${#rows[@]} - 1) % ${#rows[@]})) ;;
+        j) at=$(((at + 1) % ${#rows[@]})) ;;
+        l | h)
+          mapfile -t parts < <(module_parts "${id%/*}")
+          ((${#parts[@]})) || continue
+          if [[ $key == l ]]; then open=${id%/*}; else open=""; fi
+          # on to the same row, which moves when a module above it closes, or to the module of a part that's gone
+          if [[ $key == h ]]; then id=${id%/*}; fi
+          at=0
+          for row in "${MODULE_IDS[@]}"; do
+            [[ $row != "$id" ]] || break
+            if [[ $row != */* || ${row%/*} == "$open" ]]; then at=$((at + 1)); fi
+          done
+          ;;
         ' ')
-          if [[ $on == *" $id "* ]]; then
-            mapfile -t others < <(modules_needing "$id")
-            mapfile -t picked < <(modules_minus "$on" "${others[@]}")
-            # the ones that went with it
-            mapfile -t others < <(modules_minus "$on" "${picked[@]}" "$id")
-            if ((${#others[@]})); then note="$(module_names "${others[@]}") $( ((${#others[@]} == 1)) && echo needs || echo need) ${label[$id]}, so $( ((${#others[@]} == 1)) && echo "that's" || echo "they're") off too."; fi
+          if [[ $on == *" $id "* ]] && modules_all_of "$id" "$on"; then
+            mapfile -t picked < <(modules_without "$on" "$id")
+            modules_pick_others off "$id" "$on" "${picked[*]}"
+            if ((${#others[@]})); then note="$(module_names "${others[@]}") $( ((${#others[@]} == 1)) && echo needs || echo need) ${MODULE_NAME[$id]}, so $( ((${#others[@]} == 1)) && echo "that's" || echo "they're") off too."; fi
           else
+            mapfile -t parts < <(module_whole "$id")
             # shellcheck disable=SC2086 # the ids are words
-            mapfile -t picked < <(modules_with $on "$id")
-            # shellcheck disable=SC2086
-            mapfile -t others < <(modules_minus "${picked[*]}" $on "$id")
-            if ((${#others[@]})); then note="${label[$id]} needs $(module_names "${others[@]}"), so that's on too."; fi
+            mapfile -t picked < <(modules_with $on "${parts[@]}")
+            modules_pick_others on "$id" "${picked[*]}" "$on"
+            if ((${#others[@]})); then note="${MODULE_NAME[$id]} needs $(module_names "${others[@]}"), so $( ((${#others[@]} == 1)) && echo "that's" || echo "they're") on too."; fi
           fi
           on=" ${picked[*]} "
           ;;
-        a) if [[ $(wc -w <<<"$on") == "${#ids[@]}" ]]; then on=" "; else on=" ${ids[*]} "; fi ;;
+        a) if [[ $(wc -w <<<"$on") == "${#MODULE_IDS[@]}" ]]; then on=" "; else on=" ${MODULE_IDS[*]} "; fi ;;
         '') break ;;
         q) on=cancel && break ;;
       esac
@@ -506,16 +623,48 @@ modules_pick() {
   modules_with $on
 }
 
-# modules_pick_row <here> <on> <name> <what>: one line of the list, cut to the terminal's width
-modules_pick_row() {
-  local width mark=' ' text=$4
-  width=$(stty size 2>/dev/null </dev/tty | cut -d' ' -f2) || width=80
-  [[ $width =~ ^[1-9][0-9]*$ ]] || width=80
-  ((width > 24)) && text=${text:0:width - 24}
-  if (($2)); then mark=x; fi
-  if (($1)); then
-    printf '\033[K\033[1;34m> [%s] %-14s\033[0m %s\n' "$mark" "$3" "$text"
+# modules_pick_others <on|off> <id> <more> <fewer>: in others, what turning that one on or off changed beside it:
+# what one set has and the other doesn't, without it, its own module and its own parts
+modules_pick_others() {
+  local id
+  local -a left=() fewer
+  read -ra fewer <<<"$4"
+  while read -r id; do
+    if [[ -n $id && $id != "$2"/* && $id != "${2%/*}" ]]; then left+=("$id"); fi
+  done < <(modules_minus "$3" "${fewer[@]}" "$2")
+  mapfile -t others < <(modules_said "$1" "${left[@]}")
+}
+
+# modules_pick_line <width> <here> <id> <on> <open>: the row of a module or a part; one that's partly on has the
+# names of its parts that are
+modules_pick_line() {
+  local id=$3 on=$4 mark=" " arrow=" " text part
+  local -a parts some=()
+  text=${MODULE_WHAT[$id]}
+  if [[ $on == *" $id "* ]]; then mark=x; fi
+  if [[ $id == */* ]]; then
+    arrow=""
   else
-    printf '\033[K  [%s] %-14s \033[2m%s\033[0m\n' "$mark" "$3" "$text"
+    mapfile -t parts < <(module_parts "$id")
+    if ((${#parts[@]})); then
+      arrow="›"
+      if [[ $id == "$5" ]]; then arrow="⌄"; fi
+      for part in "${parts[@]}"; do if [[ $on == *" $part "* ]]; then some+=("${MODULE_NAME[$part]}"); fi; done
+      if ((${#some[@]} && ${#some[@]} < ${#parts[@]})); then mark=- text=$(and_list "${some[@]}"); fi
+    fi
+  fi
+  modules_pick_row "$1" "$2" "$mark" "$arrow" "${MODULE_NAME[$id]}" "$text"
+}
+
+# modules_pick_row <width> <here> <mark> <arrow> <name> <what>: one line of the list, cut to the terminal's width;
+# with no arrow it's a part, further in
+modules_pick_row() {
+  local in="" text=$6 before=24
+  if [[ -z $4 ]]; then in="    " before=26; fi
+  if (($1 > before)); then text=${text:0:$1 - before}; fi
+  if ((${2:-0})); then
+    printf '\033[K\033[1;34m> %s[%s] %s%-14s\033[0m %s\n' "$in" "$3" "${4:+$4 }" "$5" "$text"
+  else
+    printf '\033[K  %s[%s] %s%-14s \033[2m%s\033[0m\n' "$in" "$3" "${4:+$4 }" "$5" "$text"
   fi
 }

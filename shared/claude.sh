@@ -22,7 +22,7 @@ claude_update() {
   done < <(list "$DOTFILES/shared/claude-plugins.txt")
   claude_skills
   say "updating the tools claude's mcp servers use"
-  for_module game-dev cargo install --quiet bevy_brp_mcp </dev/null || warn "couldn't update bevy_brp_mcp"
+  for_module game-dev/bevy cargo install --quiet bevy_brp_mcp </dev/null || warn "couldn't update bevy_brp_mcp"
   if [[ -z $(claude_chromium) ]]; then
     quiet npx -y @playwright/mcp@latest install-browser chromium || warn "couldn't update playwright's chromium"
   fi
@@ -140,14 +140,14 @@ claude_servers() {
       '{type: "http", url: "https://api.githubcopilot.com/mcp/", headersHelper: $helper}')" >/dev/null </dev/null ||
       warn "couldn't add the github mcp server"
   fi
-  for_module game-dev claude_godot_server
+  for_module game-dev/godot claude_godot_server
   # unity's own server, in the unity cli: the editor open on the project claude runs in, through the
   # project's pipeline package (unity-project adds it)
   if [[ -x $HOME/.local/bin/unity ]]; then
     claude_server unity -e UNITY_NO_CLI_INVOKED_TELEMETRY=1 -e UNITY_NO_CRASH_REPORT=1 -e UNITY_NO_AGENT_HINTS=1 \
       -e UNITY_NO_UPDATE_CHECK=1 -- "$HOME/.local/bin/unity" mcp
   fi
-  if module_on game-dev && [[ ! -x $cargo/bin/bevy_brp_mcp ]]; then
+  if module_on game-dev/bevy && [[ ! -x $cargo/bin/bevy_brp_mcp ]]; then
     say "building bevy_brp_mcp, bevy's mcp server"
     cargo install --quiet bevy_brp_mcp </dev/null || todo "bevy_brp_mcp didn't build, so Claude has no Bevy server yet: run dot install again"
   fi

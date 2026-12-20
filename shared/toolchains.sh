@@ -1,4 +1,4 @@
-# shared/toolchains.sh: the languages mise manages, and rust through rustup; with the programming module off,
+# shared/toolchains.sh: the languages mise manages, and rust through rustup; with languages off,
 # only sesh
 # shellcheck shell=bash
 
@@ -7,7 +7,7 @@ toolchains_install() {
     say "installing what mise manages: $(mise ls --current --missing 2>/dev/null | awk '{ print $1 }' | paste -sd' ' -)"
     mise install
   fi
-  for_module programming toolchains_rust
+  for_module programming/languages toolchains_rust
 }
 
 # toolchains_rust: rustup's stable toolchain, with rust-analyzer and the std sources it reads; fedora
@@ -43,7 +43,7 @@ toolchains_rust() {
 
 toolchains_update() {
   mise upgrade || warn "mise couldn't upgrade the languages"
-  module_on programming || return 0
+  module_on programming/languages || return 0
   "${CARGO_HOME:-$HOME/.cargo}/bin/rustup" update || warn "rustup couldn't update rust"
   uv_tools_update
 }

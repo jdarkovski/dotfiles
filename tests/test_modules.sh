@@ -12,6 +12,7 @@ on() {
   printf '%s\n' "$@" >"$HOME/.config/dotfiles/modules"
 }
 words() { paste -sd' ' -; }
+tops() { grep -v / | words; }
 all="look programming game-dev gaming creative claude local-ai social"
 
 # lists: an item is there while any of its modules is on
@@ -19,33 +20,48 @@ cat >"$T/items" <<'LIST'
 always
 name@market   # no tag: the @ is part of the name
 game @gaming
+part @gaming/steam
 blender @game-dev @creative  # shared
 two words @social
 light @!programming
 LIST
 (
   load fedora
-  eq "all of them, with no choice made" "$all" "$(modules_on | words)"
-  eq "every item then" "always name@market game blender two words" "$(list "$T/items" | words)"
+  eq "all of them, with no choice made" "$all" "$(modules_on | tops)"
+  eq "every item then" "always name@market game part blender two words" "$(list "$T/items" | words)"
   on creative
   eq "the ones that are on" "always name@market blender light" "$(list "$T/items" | words)"
-  eq "and the others" "game two words" "$(list_off "$T/items" | words)"
+  eq "and the others" "game part two words" "$(list_off "$T/items" | words)"
   eq "one module's" "blender" "$(list_of game-dev "$T/items" | words)"
+  eq "one part's" "part" "$(list_of gaming/steam "$T/items" | words)"
+  on gaming/lutris
+  eq "a part brings its module's, and not another part's" "always name@market game light" "$(list "$T/items" | words)"
+  on gaming/steam
+  eq "its own" "always name@market game part light" "$(list "$T/items" | words)"
   on
   eq "essentials alone" "always name@market light" "$(list "$T/items" | words)"
   ok "a module that's on" module_on "$(on gaming; echo gaming)"
   no "and one that isn't" module_on social
 )
-(load ubuntu && on gaming && eq "a server has no modules" "always name@market game blender two words" "$(list "$T/items" | words)")
+(load ubuntu && on gaming && eq "a server has no modules" "always name@market game part blender two words" "$(list "$T/items" | words)")
 
 # every tag in every list names a module, and every module has what the window and the terminal show
-tags=$(sed 's/#.*//' "$REPO"/{shared,fedora,macos}/*.txt | grep -oE '[[:space:]]@!?[a-z][a-z-]*([[:space:]]|$)' | tr -d ' @!' | sort -u)
+tags=$(sed 's/#.*//' "$REPO"/{shared,fedora,macos}/*.txt | grep -oE '[[:space:]]@!?[a-z][a-z/-]*([[:space:]]|$)' | tr -d ' @!' | sort -u)
 (
   load fedora
-  for tag in $tags; do ok "$tag is a module" grep -qxF "$tag" <<<"$(module_list)"; done
+  # some parts are there on one os alone
+  ids=$(module_list; DOT_OS=macos module_list)
+  for tag in $tags; do
+    ok "$tag is a module" grep -qxF "$tag" <<<"$ids"
+    eq "$tag, which has parts, is tagged by them" "" "$(module_parts "$tag" | words)"
+  done
   for id in $(module_list); do
     ok "$id says what it is" test -n "$(module_field "$id" what)"
-    for need in $(module_field "$id" needs); do ok "$id needs a module" grep -qxF "$need" <<<"$(module_list)"; done
+    if [[ $id == */* ]]; then ok "$id is in a module" grep -qxF "${id%/*}" <<<"$(module_list)"; fi
+    for need in $(module_field "$id" needs); do
+      ok "$id needs a module" grep -qxF "$need" <<<"$(module_list)"
+      eq "$id needs one part of $need, not all" "" "$(module_parts "$need" | words)"
+    done
   done
   DOT_OS=fedora
   on
@@ -61,14 +77,81 @@ tags=$(sed 's/#.*//' "$REPO"/{shared,fedora,macos}/*.txt | grep -oE '[[:space:]]
 # what needs what
 (
   load fedora
-  eq "rattle brings claude, and that programming" "programming claude rattle" "$(modules_with rattle | words)"
-  eq "game dev brings programming" "programming game-dev" "$(modules_with game-dev | words)"
-  eq "programming takes the ones that need it" "programming game-dev claude rattle" "$(modules_needing programming | words)"
-  eq "gaming takes none" gaming "$(modules_needing gaming | words)"
+  eq "rattle brings claude, and that the languages" "programming programming/languages claude rattle" "$(modules_with rattle | words)"
+  eq "a part brings its module, and what that needs" "programming programming/languages game-dev game-dev/godot" "$(modules_with game-dev/godot | words)"
+  eq "a module alone is all of it" "social social/discord social/spotify social/obsidian" "$(modules_with social | words)"
+  eq "and with a part, that part" "social social/spotify" "$(modules_with social social/spotify | words)"
   ok "rattle can be picked on fedora" grep -qx rattle <<<"$(module_list)"
   no "and isn't there on a mac" grep -qx rattle <<<"$(DOT_OS=macos module_list)"
-  eq "the mac has the rest" "$all" "$(DOT_OS=macos module_list | words)"
+  no "nor is lutris" grep -qx gaming/lutris <<<"$(DOT_OS=macos module_list)"
+  eq "the mac has the rest" "$all" "$(DOT_OS=macos module_list | tops)"
   eq "minus" "a c" "$(modules_minus "a b c" b d | words)"
+  everything=$(module_list | words)
+  left=" $(modules_without "$everything" programming/languages | words) "
+  for id in game-dev game-dev/godot claude rattle programming/languages; do no "$id needs the languages" test "${left/ $id /}" != "$left"; done
+  for id in programming programming/vscodium creative/blender; do ok "$id doesn't" test "${left/ $id /}" != "$left"; done
+  eq "all of a module off" "look" "$(modules_without "look social social/discord social/spotify" social | words)"
+  eq "one part off" "social social/discord" "$(modules_without "social social/discord social/spotify" social/spotify | words)"
+  eq "the last part off takes the module" "look" "$(modules_without "look social social/discord" social/discord | words)"
+)
+
+# what's saved: a whole module is one line, so a part that's added later is on, and some of its parts are theirs
+saved() { sed '/^#/d' "$HOME/.config/dotfiles/modules" | words; }
+(
+  load fedora
+  on social
+  eq "a choice from before parts is all of it" "social social/discord social/spotify social/obsidian" "$(modules_on | words)"
+  eq "so nothing goes" "" "$(modules_removals)"
+  on social/discord
+  eq "one part" "social social/discord" "$(modules_on | words)"
+  ok "the module is on" module_on social
+  no "another part isn't" module_on social/spotify
+  # shellcheck disable=SC2046 # the ids are words
+  modules_save $(modules_on)
+  eq "one part saved" "social/discord" "$(saved)"
+  modules_save social social/discord social/spotify social/obsidian
+  eq "all of them saved" "social" "$(saved)"
+  modules_save look
+  eq "a module without parts" "look" "$(saved)"
+  on gaming/lutris social/nonsense
+  eq "a part this os doesn't have is off" "" "$(DOT_OS=macos modules_on | words)"
+)
+
+# what a person is told: a module for all its parts, and else the parts
+(
+  load fedora
+  eq "a new part" "social/spotify" "$(modules_said on social/spotify | words)"
+  eq "the first of some" "social/spotify" "$(modules_said on social social/spotify | words)"
+  eq "all of it" "social" "$(modules_said on social social/discord social/spotify social/obsidian | words)"
+  eq "the last part off" "social" "$(modules_said off social social/discord | words)"
+  eq "one off" "social/discord" "$(modules_said off social/discord | words)"
+  eq "by name" "Discord and Desktop look" "$(module_names social/discord look)"
+  eq "one that's in two modules" "Blender in Creative" "$(module_names creative/blender)"
+  MODULES_ADDED=" social/spotify " MODULES_REMOVED=" "
+  ok "a module has changed with its part" module_changed social
+  ok "the part has" module_changed social/spotify
+  no "another hasn't" module_changed social/discord
+)
+
+# what one part of game dev brings, and what it doesn't
+(
+  load fedora
+  on claude programming/languages game-dev/godot
+  brings=$(module_items list | tr '\t' ' ')
+  for item in "plugin godot@dotfiles" "plugin godot-prompter@skillsmith" "server godot-mcp-toolkit" "tool godot" "extension geequlim.godot-tools" "tool rust"; do
+    ok "$item comes with godot" grep -qxF "$item" <<<"$brings"
+  done
+  for item in "plugin unity@claude-plugins-official" "server unity" "tool unity-cli" "rpm unityhub" "server brp" "rpm alsa-lib-devel" "rpm blender" "server blender" "rpm Blockbench" "rpm codium" "rpm chromium"; do
+    no "$item doesn't" grep -qxF "$item" <<<"$brings"
+  done
+  mapfile -t there < <(packages "$REPO/home")
+  for d in godot mise-languages; do ok "$d is linked" grep -qx "$d" < <(printf '%s\n' "${there[@]}"); done
+  for d in unity vscodium nvim-light; do no "$d isn't" grep -qx "$d" < <(printf '%s\n' "${there[@]}"); done
+  # blender is in two modules, and stays while either has it on
+  on game-dev/blender creative/obs
+  ok "blender stays" grep -qx blender < <(list "$REPO/fedora/packages.txt")
+  on game-dev/godot creative/obs
+  no "and goes with both" grep -qx blender < <(list "$REPO/fedora/packages.txt")
 )
 
 # the home folder: a module's links come and go with it, and a file moved aside for one comes back
@@ -99,7 +182,7 @@ rm -rf "$HOME/.config" "$HOME/.local"
   load fedora
   tty_ok() { return 1; }
   modules_first ask
-  eq "everything" "$all" "$(modules_on | words)"
+  eq "everything" "$all" "$(modules_on | tops)"
   no "nothing noted" test -e "$INSTALLED"
 )
 rm -rf "$HOME/.config"
@@ -129,15 +212,15 @@ echo '{"mcpServers":{"brp":{}}}' >"$HOME/.claude.json"
   rm "$(modules_file)"
   modules_first ask 2>/dev/null
   ok "the languages are linked at once" test -L "$HOME/.config/mise/conf.d/languages.toml"
-  eq "nothing changes" "$all" "$(modules_on | words)"
+  eq "nothing changes" "$all" "$(modules_on | tops)"
   for item in "rpm steam" "rpm zsh" "flatpak com.spotify.Client" "extension kleber-swf.unity-code-snippets" "plugin godot@dotfiles" "server brp" "gnome blur-my-shell@aunetx"; do
     ok "$item is noted" installed_by_us "${item% *}" "${item#* }"
   done
   no "what isn't there isn't" installed_by_us rpm lutris
   eq "with everything on, nothing goes" "" "$(modules_removals)"
-  eq "what would go without gaming" '{"on":["look","programming"],"added":[],"removed":["game-dev","gaming","creative","claude","local-ai","social"],"uninstalled":["Claude plugin godot","Claude server brp","com.spotify.Client","gamescope","steam","VSCodium extension kleber-swf.unity-code-snippets"]}' \
+  eq "what would go without gaming" '{"on":["look","programming","programming/languages","programming/vscodium","programming/chromium"],"added":[],"removed":["game-dev","gaming","creative","claude","local-ai","social"],"uninstalled":["Claude plugin godot","Claude server brp","com.spotify.Client","gamescope","steam","VSCodium extension kleber-swf.unity-code-snippets"]}' \
     "$(modules_plan look programming)"
-  eq "and nothing has changed yet" "$all" "$(modules_on | words)"
+  eq "and nothing has changed yet" "$all" "$(modules_on | tops)"
   eq "the look names its extension" '["GNOME extension Blur my Shell"]' "$(modules_plan programming game-dev gaming creative claude local-ai social | jq -c .uninstalled)"
   # what stays isn't in the list: something you installed needs it, or dnf has no answer
   echo "steam needy" >"$T/needs"
@@ -152,7 +235,7 @@ echo '{"mcpServers":{"brp":{}}}' >"$HOME/.claude.json"
 (
   load fedora
   installed_forget rpm gamescope
-  MODULES_WANT=(look programming game-dev creative claude local-ai)
+  mapfile -t MODULES_WANT < <(modules_with look programming game-dev creative claude local-ai)
   modules_switch
   eq "what goes" "flatpak com.spotify.Client|rpm steam" "$(modules_removals | sort | tr '\t\n' ' |' | sed 's/|$//')"
   printf 'steam between\nsteam needy\n' >"$T/needs"
@@ -189,36 +272,44 @@ change() (
   eval "real_$(declare -f modules_switch)"
   modules_switch() { echo modules_switch; real_modules_switch; }
   if [[ -n ${BREAK:-} ]]; then eval "$BREAK() { exit 1; }"; fi
-  if [[ -n ${OPEN:-} ]]; then modules_before() { echo modules_before; MODULES_AGAIN+=(game-dev); }; fi
+  if [[ -n ${OPEN:-} ]]; then modules_before() { echo modules_before; MODULES_AGAIN+=(game-dev/godot); }; fi
   todo() { :; }
   DOT_ASKPASS=${YES-x}
   modules_set "$@" | sed -nE '/^[a-z_]+$/p' | words
 )
 on look programming
 rm -rf "$HOME/.local/state"
-eq "turning game dev on" "modules_switch modules_system apps_modules link_home vscodium_install godot_install unity_install gnome_dev_install" "$(change look game-dev)"
-eq "it's on, with what it needs" "look programming game-dev" "$(load fedora; modules_on | words)"
+eq "turning game dev on" "modules_switch modules_system apps_modules link_home vscodium_install godot_install unity_install gnome_dev_install" "$(change look programming game-dev)"
+eq "it's on, with what it needs" "look programming game-dev" "$(load fedora; modules_on | tops)"
 eq "turning the look off" "modules_before modules_switch link_home modules_after" "$(change game-dev)"
 eq "programming off" "modules_before modules_switch link_home modules_after" "$(change)"
-eq "rattle" "modules_switch modules_system apps_modules link_home toolchains_install neovim_install vscodium_install claude_install rattle_install" "$(change rattle)"
-eq "rattle off" "modules_before modules_switch link_home modules_after claude_install" "$(change programming claude)"
+eq "rattle" "modules_switch modules_system apps_modules link_home toolchains_install neovim_install claude_install rattle_install" "$(change rattle)"
+eq "rattle off" "modules_before modules_switch link_home modules_after claude_install" "$(change claude)"
 change >/dev/null
 eq "nothing is on" "" "$(load fedora; modules_on | words)"
 eq "nothing to change" "" "$(change)"
 # a change that's cut short is carried on with, whichever way it went, and a whole one leaves nothing behind
 no "it stops" eval '(BREAK=modules_system change gaming) >/dev/null'
-eq "it's on already" gaming "$(load fedora; modules_on | words)"
-eq "the window knows" '["gaming"]' "$(load fedora; modules_json | jq -c '[.[] | select(.unfinished).id]')"
+eq "it's on already" gaming "$(load fedora; modules_on | tops)"
+eq "the window knows" '["gaming"]' "$(load fedora; modules_json | jq -c '[.[] | select(.unfinished and .parent == null).id]')"
 eq "the plan does" '["gaming"]' "$(load fedora; modules_plan gaming | jq -c .added)"
 eq "trying again does it" "modules_switch modules_system apps_modules link_home gaming_install" "$(change gaming)"
 eq "and that's that" "" "$(change gaming)"
 no "stopped again" eval '(BREAK=modules_system change gaming social) >/dev/null'
 (load fedora; modules_settled; eq "dot install settles what's on" "" "$(modules_unfinished)")
 # an app that was open leaves its module to do again
-change gaming game-dev >/dev/null
+change gaming programming game-dev >/dev/null
 OPEN=1 change gaming programming >/dev/null
 eq "once it's closed" "modules_before modules_switch link_home modules_after vscodium_install" "$(change gaming programming)"
 eq "done" "" "$(change gaming programming)"
+# one app of a module: its own steps, and the module's other apps as they were
+change look >/dev/null
+eq "discord" "modules_switch modules_system apps_modules link_home" "$(change look social/discord)"
+eq "godot" "modules_switch modules_system apps_modules link_home toolchains_install neovim_install godot_install claude_install" "$(change look social/discord claude game-dev/godot)"
+eq "and unity" "modules_switch modules_system apps_modules link_home unity_install claude_install gnome_dev_install" "$(change look social/discord claude game-dev/godot game-dev/unity)"
+eq "vscodium has their extensions" "modules_switch modules_system apps_modules link_home vscodium_install" "$(change look social/discord claude game-dev/godot game-dev/unity programming/languages programming/vscodium)"
+eq "godot off" "modules_before modules_switch link_home modules_after vscodium_install claude_install" "$(change look social/discord claude game-dev/unity programming/languages programming/vscodium)"
+change look >/dev/null
 on look
 (
   load fedora
@@ -234,7 +325,7 @@ on look
   open_app_pids() { echo 1; }
   on gaming creative
   eq "an update asks about what's on" "Steam Blender" "$(open_apps | words)"
-  MODULES_CHANGING=1 MODULES_ADDED=" local-ai " MODULES_REMOVED=" gaming "
+  MODULES_CHANGING=1 MODULES_ADDED=" local-ai " MODULES_REMOVED=" gaming gaming/steam "
   eq "a change about what changes" "Steam LM Studio" "$(open_apps | words)"
 )
 on look
@@ -295,6 +386,36 @@ modules_set
 EOF2
 on social
 python3 "$REPO/tests/type.py" 'n\n' bash "$T/off.sh" >/dev/null
-eq "no" social "$(load fedora; modules_on | words)"
+eq "no" social "$(load fedora; modules_on | tops)"
 python3 "$REPO/tests/type.py" 'y\n' bash "$T/off.sh" >/dev/null
 eq "yes" "" "$(load fedora; modules_on | words)"
+
+# the list: keys typed on a terminal of 80 by 24, and what's on once enter is pressed
+cat >"$T/pick.sh" <<EOF2
+set -euo pipefail
+export DOT_OS=fedora
+source "$REPO/lib.sh"
+load_steps fedora
+stty rows 24 cols 80
+modules_pick "Pick." "\$@" >"$T/picked"
+EOF2
+pick() {
+  local keys=$1
+  shift
+  python3 "$REPO/tests/type.py" "$keys" bash "$T/pick.sh" "$@" >"$T/shown"
+  words <"$T/picked"
+}
+down() { printf 'j%.0s' $(seq "$1"); }
+to_social=$(down 7)
+eq "enter keeps it" "ok social social/discord" "$(pick '\n' social/discord)"
+eq "q is no answer" "" "$(pick q social)"
+eq "space on a module is all of it" "ok social social/discord social/spotify social/obsidian" "$(pick "$to_social \n")"
+eq "right opens it, and one part goes" "ok social social/discord social/obsidian" "$(pick "$to_social\033[Cjj \n" social)"
+ok "which is said to be partly on" grep -qF '[-] ⌄ Social' "$T/shown"
+eq "the last part takes the module" "ok look" "$(pick "${to_social}lj \n" look social/discord)"
+eq "space on one that's partly on turns on the rest" "ok social social/discord social/spotify social/obsidian" "$(pick "$to_social \n" social/spotify)"
+eq "left on a part closes its module" "ok" "$(pick "${to_social}ljjh \n" social)"
+eq "and the next row is the next module" "ok programming programming/languages claude rattle" "$(pick "${to_social}ljhj \\n")"
+eq "a part brings what it needs" "ok programming programming/languages game-dev game-dev/godot" "$(pick "jjlj \n")"
+ok "and says so" grep -qF "Godot needs Languages, so that's on too." "$T/shown"
+eq "all, then none" "ok" "$(pick 'aa\n' social)"

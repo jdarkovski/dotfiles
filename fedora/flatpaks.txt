@@ -1,6 +1,6 @@
 # apps from flathub, in your user installation; fedora doesn't package these
 io.missioncenter.MissionCenter   # replaces system monitor
-com.spotify.Client @social
-md.obsidian.Obsidian @social
-org.prismlauncher.PrismLauncher @gaming
-com.heroicgameslauncher.hgl @gaming
+com.spotify.Client @social/spotify
+md.obsidian.Obsidian @social/obsidian
+org.prismlauncher.PrismLauncher @gaming/prism
+com.heroicgameslauncher.hgl @gaming/heroic

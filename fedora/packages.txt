@@ -37,20 +37,20 @@ snapper
 
 # toolchains (mise brings node, bun, go, java, kotlin, zig and sesh)
 mise
-rustup @programming
+rustup @programming/languages
 bazelisk @rattle   # its programs are built and proved with bazel
-uv @programming
-dotnet-sdk-10.0 @programming
+uv @programming/languages
+dotnet-sdk-10.0 @programming/languages
 gcc
-gcc-c++ @programming
+gcc-c++ @programming/languages
 make
-cmake @programming
+cmake @programming/languages
 # what bevy games and bevy_brp_mcp, bevy's mcp server, build against (bevy's fedora list)
-libX11-devel @game-dev
-alsa-lib-devel @game-dev
-systemd-devel @game-dev
-wayland-devel @game-dev
-libxkbcommon-devel @game-dev
+libX11-devel @game-dev/bevy
+alsa-lib-devel @game-dev/bevy
+systemd-devel @game-dev/bevy
+wayland-devel @game-dev/bevy
+libxkbcommon-devel @game-dev/bevy
 
 # neovim
 neovim
@@ -59,19 +59,19 @@ unzip
 wl-clipboard
 
 # apps
-codium @programming
+codium @programming/vscodium
 # firefox stays the default browser; claude's playwright drives this one (shared/claude.sh)
-chromium @programming
-blender @game-dev @creative
+chromium @programming/chromium
+blender @game-dev/blender @creative/blender
 # what the blender skills' image scripts use (shared/claude-skills.txt)
 python3-opencv @claude
 python3-numpy @claude
 python3-scipy @claude
 python3-pillow @claude
-unityhub @game-dev
-obs-studio @creative
-HandBrake-gui @creative
-easyeffects @creative
+unityhub @game-dev/unity
+obs-studio @creative/obs
+HandBrake-gui @creative/handbrake
+easyeffects @creative/easyeffects
 gnome-tweaks
 gnome-extensions-app
 # what mission center reads per-process network use and hardware sensors with
@@ -84,13 +84,13 @@ gnome-shell-extension-caffeine
 gnome-shell-extension-appindicator
 
 # gaming
-steam @gaming
-gamemode @gaming
-gamescope @gaming
-protontricks @gaming
-protonplus @gaming
-lutris @gaming
-ntsync-autoload @gaming
+steam @gaming/steam
+gamemode @gaming/steam @gaming/lutris
+gamescope @gaming/steam @gaming/lutris
+protontricks @gaming/steam
+protonplus @gaming/steam
+lutris @gaming/lutris
+ntsync-autoload @gaming/steam @gaming/lutris
 
 # claude's reverse-engineering server (rea) and its engines
 rizin @claude

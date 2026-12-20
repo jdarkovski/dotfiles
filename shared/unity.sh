@@ -78,8 +78,8 @@ unity_uninstall() {
     app=$(defaults read com.unity3d.UnityEditor5.x kScriptsDefaultApp 2>/dev/null) || app=""
     [[ $app == "$link" ]] || return 0
     if unity_running; then
-      warn "Unity is open, so it still opens scripts in VSCodium: close it and run $(undo_again game-dev)"
-      MODULES_AGAIN+=(game-dev)
+      warn "Unity is open, so it still opens scripts in VSCodium: close it and run $(undo_again game-dev/unity)"
+      MODULES_AGAIN+=(game-dev/unity)
       return 0
     fi
     say "giving unity its own script editor back"
@@ -94,8 +94,8 @@ unity_uninstall() {
   app=$(unity_pref kScriptsDefaultApp)
   [[ $term == x-terminal-emulator || $app == */nvim ]] || return 0
   if unity_running; then
-    warn "Unity is open, so it still opens scripts in Neovim: close it and run $(undo_again game-dev)"
-    MODULES_AGAIN+=(game-dev)
+    warn "Unity is open, so it still opens scripts in Neovim: close it and run $(undo_again game-dev/unity)"
+    MODULES_AGAIN+=(game-dev/unity)
     return 0
   fi
   say "giving unity its own script editor back"

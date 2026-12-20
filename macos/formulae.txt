@@ -27,7 +27,7 @@ hyperfine
 # what fedora has and macos doesn't: ffmpeg, wget, and podman for containers, whose linux vm install makes
 ffmpeg
 wget
-podman @programming
+podman @programming/languages
 
 # git
 git
@@ -39,9 +39,9 @@ gh
 # toolchains (mise brings node, bun, go, java, kotlin, zig and sesh; rust comes from rustup's own
 # installer, as homebrew has no rustup-init; the c and c++ compilers are apple's, and make is too)
 mise
-uv @programming
-dotnet@10 @programming
-cmake @programming
+uv @programming/languages
+dotnet@10 @programming/languages
+cmake @programming/languages
 
 # neovim
 neovim

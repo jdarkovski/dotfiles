@@ -9,7 +9,7 @@ S=$REPO/shared/vscodium-settings.json
 K=$REPO/shared/vscodium-keybindings.json
 
 ok "the vim extension is listed" grep -qx 'vscodevim.vim' "$REPO/shared/vscodium-extensions.txt"
-ok "unity's snippets are listed" grep -qx 'kleber-swf.unity-code-snippets @game-dev' "$REPO/shared/vscodium-extensions.txt"
+ok "unity's snippets are listed" grep -qx 'kleber-swf.unity-code-snippets @game-dev/unity' "$REPO/shared/vscodium-extensions.txt"
 # clangd's extension has no debugger, so c and c++ get the one neovim uses; cmake's brings its language
 ok "a c and c++ debugger is listed" grep -qx 'vadimcn.vscode-lldb' "$REPO/shared/vscodium-extensions.txt"
 ok "cmake's extension is listed" grep -qx 'ms-vscode.cmake-tools' "$REPO/shared/vscodium-extensions.txt"

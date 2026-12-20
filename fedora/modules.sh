@@ -100,11 +100,9 @@ modules_before() {
   local id
   for id in $MODULES_REMOVED; do
     case $id in
-      gaming) gaming_uninstall ;;
-      game-dev)
-        godot_uninstall
-        unity_uninstall
-        ;;
+      gaming/steam) gaming_uninstall ;;
+      game-dev/godot) godot_uninstall ;;
+      game-dev/unity) unity_uninstall ;;
       look) gnome_look_uninstall ;;
     esac
   done
@@ -112,7 +110,7 @@ modules_before() {
 
 # modules_after: the languages nothing uses now; a version one of your projects asks for stays
 modules_after() {
-  if module_changed programming && ! module_on programming; then
+  if module_changed programming/languages && ! module_on programming/languages; then
     say "removing the languages nothing uses"
     mise prune --tools --yes node bun go java kotlin zig zls || warn "mise couldn't remove the languages"
   fi
@@ -136,16 +134,16 @@ os_modules() {
   steps+=("link_home|Your settings")
   if [[ -n ${MODULES_REMOVED// /} ]]; then steps+=("modules_after|Tidying up"); fi
   mapfile -t -O "${#steps[@]}" steps < <(modules_steps \
-    "toolchains_install|Programming tools|programming" \
-    "neovim_install|Neovim|programming" \
-    "vscodium_install|VSCodium|programming game-dev claude" \
-    "godot_install|Godot|game-dev" \
-    "unity_install|Unity|game-dev" \
-    "claude_install|Claude Code|claude game-dev creative rattle" \
+    "toolchains_install|Programming tools|programming/languages" \
+    "neovim_install|Neovim|programming/languages" \
+    "vscodium_install|VSCodium|programming/vscodium game-dev claude" \
+    "godot_install|Godot|game-dev/godot" \
+    "unity_install|Unity|game-dev/unity" \
+    "claude_install|Claude Code|claude game-dev creative/blender rattle" \
     "rattle_install|Rattle|rattle" \
     "gnome_look_install|Desktop look|look" \
-    "gnome_dev_install|Desktop extensions|game-dev" \
-    "gaming_install|Gaming|gaming" \
+    "gnome_dev_install|Desktop extensions|game-dev/unity" \
+    "gaming_install|Gaming|gaming/steam" \
     "llm_install|Local AI|local-ai")
   run_steps "${steps[@]}"
   if module_changed look; then todo "log out and back in, for the new look"; fi

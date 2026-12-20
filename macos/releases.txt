@@ -1,2 +1,2 @@
 # apps from the dmg on their latest github release: owner/repo, the file's name as a regex, and the app's name
-storytold/craft-launcher ^artcraft-launcher-.*-macos-universal\.dmg$ ArtCraft Launcher @creative
+storytold/craft-launcher ^artcraft-launcher-.*-macos-universal\.dmg$ ArtCraft Launcher @creative/artcraft

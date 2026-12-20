@@ -1,8 +1,8 @@
 # the programs that come from their own sites, not a package, and the module each belongs to
 claude @claude
 ghidra @claude
-rust @programming
-godot @game-dev
-unity-cli @game-dev
+rust @programming/languages
+godot @game-dev/godot
+unity-cli @game-dev/unity
 lm-studio @local-ai
 rattle @rattle

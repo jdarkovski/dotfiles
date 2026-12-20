@@ -16,13 +16,18 @@ case $cmd in
   json) modules_json; exit ;;
   plan) modules_first; modules_plan "$@"; exit ;;
   list)
-    for id in $(module_list); do
-      printf '%-4s %-12s %s\n' "$(module_on "$id" && echo on || echo off)" "$id" "$(module_field "$id" what)"
+    now=" $(modules_on | paste -sd' ' -) "
+    modules_table
+    for id in "${MODULE_IDS[@]}"; do
+      state=off
+      if [[ $now == *" $id "* ]]; then state=on; fi
+      if [[ $state == on ]] && ! modules_all_of "$id" "$now"; then state=some; fi
+      printf '%-5s %-25s %s\n' "$state" "$id" "${MODULE_WHAT[$id]}"
     done
     exit
     ;;
   pick | set | on | off) ;;
-  *) die "usage: dot modules [list | on <module>... | off <module>...]" ;;
+  *) die "usage: dot modules [list | on <module>... | off <module>...], where a part is one too, as in social/discord" ;;
 esac
 
 if update_runs; then die "an install, an update or a change of modules is running; try again once it's done"; fi
@@ -36,11 +41,13 @@ case $cmd in
     want=("${want[@]:1}")
     ;;
   set) want=("$@") ;;
-  on) want=("${now[@]}" "$@") ;;
+  on)
+    mapfile -t want < <(module_whole "$@")
+    want=("${now[@]}" "${want[@]}")
+    ;;
   off)
-    for id; do module_list | grep -qxF -- "$id" || die "there's no $id module; they are $(module_list | paste -sd' ' -)"; done
-    mapfile -t gone < <(modules_needing "$@")
-    mapfile -t want < <(modules_minus "${now[*]}" "${gone[@]}")
+    for id; do module_list | grep -xF -- "$id" >/dev/null || die "there's no $id module; dot modules list shows them all"; done
+    mapfile -t want < <(modules_without "${now[*]}" "$@")
     ;;
 esac
 update_mark

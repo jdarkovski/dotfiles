@@ -1,5 +1,5 @@
 # apps from the rpm on their latest github release: owner/repo, the file's name as a regex, the package, and
 # the app's name
-Vencord/Vesktop ^vesktop-.*\.x86_64\.rpm$ vesktop Vesktop @social
-storytold/craft-launcher ^artcraft-launcher-.*-linux-x86_64\.rpm$ artcraft-launcher ArtCraft Launcher @creative
-JannisX11/blockbench ^Blockbench_[0-9.]+\.rpm$ Blockbench Blockbench @game-dev
+Vencord/Vesktop ^vesktop-.*\.x86_64\.rpm$ vesktop Vesktop @social/discord
+storytold/craft-launcher ^artcraft-launcher-.*-linux-x86_64\.rpm$ artcraft-launcher ArtCraft Launcher @creative/artcraft
+JannisX11/blockbench ^Blockbench_[0-9.]+\.rpm$ Blockbench Blockbench @game-dev/blockbench

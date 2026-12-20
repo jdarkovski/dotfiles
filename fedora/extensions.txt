@@ -6,4 +6,4 @@ appindicatorsupport@rgcjonas.gmail.com
 CoverflowAltTab@palatis.blogspot.com @look   # from extensions.gnome.org
 dotfiles-updates@dotfiles   # these dotfiles' own, in fedora/home/gnome/
 # unity's neovim package brings neovim's window forward with it, and would ask to install it otherwise
-activate-window-by-title@lucaswerkmeister.de @game-dev   # from extensions.gnome.org
+activate-window-by-title@lucaswerkmeister.de @game-dev/unity   # from extensions.gnome.org

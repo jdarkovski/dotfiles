@@ -1,22 +1,22 @@
 # homebrew casks, one a line, from homebrew's main repo: the apps, and the font
 
 ghostty
-vscodium @programming
-blender @game-dev @creative
-godot @game-dev
-unity-hub @game-dev
-obs @creative
-handbrake-app @creative
-blockbench @game-dev
-obsidian @social
-prismlauncher @gaming
-heroic @gaming
+vscodium @programming/vscodium
+blender @game-dev/blender @creative/blender
+godot @game-dev/godot
+unity-hub @game-dev/unity
+obs @creative/obs
+handbrake-app @creative/handbrake
+blockbench @game-dev/blockbench
+obsidian @social/obsidian
+prismlauncher @gaming/prism
+heroic @gaming/heroic
 firefox
 # chromium without google's services, as homebrew's own chromium is disabled; it's Chromium.app, which
 # claude's playwright drives (shared/claude.sh)
-ungoogled-chromium @programming
-steam @gaming @game-dev
-vesktop @social
-spotify @social
+ungoogled-chromium @programming/chromium
+steam @gaming/steam @game-dev/steam
+vesktop @social/discord
+spotify @social/spotify
 lm-studio @local-ai
 font-jetbrains-mono-nerd-font

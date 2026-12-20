@@ -70,7 +70,7 @@ system_repos() {
       as_root dnf copr enable -y "$copr"
     fi
   done
-  if module_on programming && [[ ! -f /etc/yum.repos.d/vscodium.repo ]]; then
+  if module_on programming/vscodium && [[ ! -f /etc/yum.repos.d/vscodium.repo ]]; then
     say "adding vscodium's repo"
     as_root rpmkeys --import https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/-/raw/master/pub.gpg
     as_root tee /etc/yum.repos.d/vscodium.repo >/dev/null <<'EOF'
@@ -96,7 +96,7 @@ repo_gpgcheck=1
 skip_if_unavailable=1
 EOF
   )
-  if module_on game-dev && [[ $(cat /etc/yum.repos.d/unityhub.repo 2>/dev/null) != "$hub" ]]; then
+  if module_on game-dev/unity && [[ $(cat /etc/yum.repos.d/unityhub.repo 2>/dev/null) != "$hub" ]]; then
     say "setting up unity hub's repo"
     printf '%s\n' "$hub" | as_root tee /etc/yum.repos.d/unityhub.repo >/dev/null
   fi
@@ -161,11 +161,13 @@ system_mark() {
   as_root dnf mark -y user "${mark[@]}" >/dev/null
 }
 
-# rpm fusion's video drivers, 64 bit, and 32 bit too for steam; runs after the packages, as steam pulls in
+# rpm fusion's video drivers, 64 bit, and 32 bit too for steam and lutris; runs after the packages, as steam pulls in
 # fedora's
 system_drivers() {
   local -a decoding=(mesa-va-drivers-freeworld.x86_64)
-  if module_on gaming; then decoding+=(mesa-va-drivers-freeworld.i686); fi
+  local games=""
+  if module_on gaming/steam || module_on gaming/lutris; then games=1; fi
+  if [[ -n $games ]]; then decoding+=(mesa-va-drivers-freeworld.i686); fi
   if ! rpm -q --quiet "${decoding[@]}"; then
     say "installing rpm fusion's video decoding drivers"
     as_root dnf install -y "${decoding[@]}"
@@ -175,7 +177,7 @@ system_drivers() {
     say "swapping fedora's vulkan drivers for rpm fusion's"
     as_root dnf swap -y mesa-vulkan-drivers mesa-vulkan-drivers-freeworld
   fi
-  if module_on gaming && ! rpm -q --quiet mesa-vulkan-drivers-freeworld.i686; then
+  if [[ -n $games ]] && ! rpm -q --quiet mesa-vulkan-drivers-freeworld.i686; then
     say "installing rpm fusion's 32-bit vulkan driver for steam"
     as_root dnf install -y mesa-vulkan-drivers-freeworld.i686
   fi

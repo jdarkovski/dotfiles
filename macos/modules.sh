@@ -74,14 +74,12 @@ modules_before() {
   local id
   for id in $MODULES_REMOVED; do
     case $id in
-      programming)
+      programming/languages)
         vscodium_uninstall
         if [[ -d $APPS/Xcode.app ]]; then todo "Xcode stays; if you don't want it, put it in the Trash yourself"; fi
         ;;
-      game-dev)
-        godot_uninstall
-        unity_uninstall
-        ;;
+      game-dev/godot) godot_uninstall ;;
+      game-dev/unity) unity_uninstall ;;
       look)
         bar_uninstall
         defaults_reset
@@ -92,7 +90,7 @@ modules_before() {
 
 # modules_after: the languages nothing uses now; a version one of your projects asks for stays
 modules_after() {
-  if module_changed programming && ! module_on programming; then
+  if module_changed programming/languages && ! module_on programming/languages; then
     say "removing the languages nothing uses"
     mise prune --tools --yes node bun go java kotlin zig zls || warn "mise couldn't remove the languages"
   fi
@@ -117,13 +115,13 @@ os_modules() {
   steps+=("link_home|Your settings")
   if [[ -n ${MODULES_REMOVED// /} ]]; then steps+=("modules_after|Tidying up"); fi
   mapfile -t -O "${#steps[@]}" steps < <(modules_steps \
-    "toolchains_install|Programming tools|programming" \
-    "podman_machine|Podman|programming" \
-    "neovim_install|Neovim|programming" \
-    "vscodium_install|VSCodium|programming game-dev claude" \
-    "godot_install|Godot|game-dev" \
-    "unity_install|Unity|game-dev" \
-    "claude_install|Claude Code|claude game-dev creative" \
+    "toolchains_install|Programming tools|programming/languages" \
+    "podman_machine|Podman|programming/languages" \
+    "neovim_install|Neovim|programming/languages" \
+    "vscodium_install|VSCodium|programming/vscodium game-dev claude" \
+    "godot_install|Godot|game-dev/godot" \
+    "unity_install|Unity|game-dev/unity" \
+    "claude_install|Claude Code|claude game-dev creative/blender" \
     "look_install|Desktop look|look" \
     "llm_install|Local AI|local-ai")
   run_steps "${steps[@]}"

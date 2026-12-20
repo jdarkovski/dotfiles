@@ -14,12 +14,12 @@ os_install() {
   git_install
   toolchains_install
   neovim_install
-  for_module programming vscodium_install
-  for_module game-dev godot_install
-  for_module game-dev unity_install
+  for_module programming/vscodium vscodium_install
+  for_module game-dev/godot godot_install
+  for_module game-dev/unity unity_install
   for_module claude claude_install
   gnome_install
-  for_module gaming gaming_install
+  for_module gaming/steam gaming_install
   for_module local-ai llm_install
   for_module rattle rattle_install
   open_apps_restart
@@ -35,12 +35,12 @@ UPDATE_STEPS=(
   "shell_update|Command line"
   "toolchains_update|Programming tools"
   "neovim_update|Neovim"
-  "vscodium_update|VSCodium|programming"
-  "unity_update|Unity|game-dev"
+  "vscodium_update|VSCodium|programming/vscodium"
+  "unity_update|Unity|game-dev/unity"
   "claude_update|Claude Code|claude"
-  "godot_update|Godot|game-dev"
+  "godot_update|Godot|game-dev/godot"
   "gnome_update|Desktop extensions"
-  "gaming_update|Gaming|gaming"
+  "gaming_update|Gaming|gaming/steam"
   "llm_update|Local AI|local-ai"
   "rattle_update|Rattle|rattle"
 )
@@ -68,8 +68,9 @@ os_uninstall() {
 os_signins() {
   local -a to=()
   if module_on claude; then to+=("Claude (claude)"); fi
-  if module_on programming; then to+=("Copilot (:Copilot auth in Neovim)"); fi
-  if module_on social; then to+=("Spotify" "Vesktop"); fi
+  if module_on programming/languages; then to+=("Copilot (:Copilot auth in Neovim)"); fi
+  if module_on social/spotify; then to+=("Spotify"); fi
+  if module_on social/discord; then to+=("Vesktop"); fi
   if ((${#to[@]})); then todo "sign in to $(and_list "${to[@]}")"; fi
 }
 
