@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-21
+
 ### Added
 
 - On Fedora, Unreal opens C++ projects in VSCodium. It said "To open this project you must first install VS Code", as it
@@ -424,6 +426,7 @@ First release, for Fedora 44 Workstation with GNOME.
   for GitHub, Godot, Bevy, Blender, Playwright and REA.
 - Kanagawa Dragon in Ghostty, the prompt, Neovim and VSCodium.
 
+[2.2.0]: ../../releases/tag/v2.2.0
 [2.1.0]: ../../releases/tag/v2.1.0
 [2.0.0]: ../../releases/tag/v2.0.0
 [1.2.0]: ../../releases/tag/v1.2.0
