@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-20
+
+**Before you update:** if Firefox has logins saved, export them from `about:logins` first. Its password manager is off
+from this version, and they can't be reached while it is.
+
 ### Added
 
 - Rattle, Anthropic's language for programs with machine-checked proofs, as a module on Fedora that's off unless
@@ -388,6 +393,7 @@ First release, for Fedora 44 Workstation with GNOME.
   for GitHub, Godot, Bevy, Blender, Playwright and REA.
 - Kanagawa Dragon in Ghostty, the prompt, Neovim and VSCodium.
 
+[2.0.0]: ../../releases/tag/v2.0.0
 [1.2.0]: ../../releases/tag/v1.2.0
 [1.1.0]: ../../releases/tag/v1.1.0
 [1.0.1]: ../../releases/tag/v1.0.1
